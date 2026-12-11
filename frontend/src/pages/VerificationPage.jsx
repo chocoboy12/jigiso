@@ -1,16 +1,64 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../components/common/Icon';
 import { ConsoleHeader } from '../components/layout/ConsoleHeader';
 import { verificationAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
+import SelfieCamera from '../components/owner/SelfieCamera';
+import { mesurerPhoto, remarquesQualite } from '../utils/photoQuality';
+import { detecterSurPhoto } from '../utils/visage';
 
 const DOCS = [
   { key: 'id_front', label: "Pièce d'identité — recto", hint: "CNI, passeport ou carte consulaire" },
   { key: 'id_back',  label: "Pièce d'identité — verso", hint: 'Non nécessaire pour un passeport' },
-  { key: 'selfie',   label: 'Photo de vous avec la pièce', hint: 'Visage et document lisibles' },
+  { key: 'selfie',   label: 'Photo de vous avec la pièce', hint: 'Prise avec la caméra, en quelques secondes' },
 ];
+
+/**
+ * Contrôle d'une pièce choisie par la personne : qualité de l'image et
+ * visage de la photo d'identité. Rien n'est bloqué : on prévient, et le
+ * résultat accompagne le dossier pour l'admin.
+ */
+async function analyserPiece(file) {
+  if (!file?.type?.startsWith('image/')) return { pdf: true };
+  const [mesures, visages] = await Promise.all([mesurerPhoto(file), detecterSurPhoto(file)]);
+  if (!mesures) return null;
+  return {
+    ...mesures,
+    visages: visages ? visages.length : null,   // null : détection indisponible
+    remarques: remarquesQualite(mesures),
+  };
+}
+
+/** Ligne de résultat sous une pièce */
+function ResultatPiece({ kind, a }) {
+  if (!a) return null;
+  if (a.analyse) return <p className="text-clay-400 text-[12px] mt-2">Analyse…</p>;
+  if (a.pdf) return <p className="text-clay-400 text-[12px] mt-2">PDF : contrôlé par notre équipe</p>;
+  const lignes = [];
+  if (kind === 'selfie') {
+    if (a.methode === 'camera') lignes.push({ ok: true, t: 'Présence vérifiée par la caméra' });
+    else if (a.visages === 0) lignes.push({ ok: false, t: 'Aucun visage détecté sur cette photo' });
+    else if (a.visages > 0) lignes.push({ ok: true, t: 'Visage détecté' });
+  } else if (kind === 'id_front' && a.visages !== null && a.visages !== undefined) {
+    lignes.push(a.visages > 0
+      ? { ok: true, t: 'Photo d’identité repérée' }
+      : { ok: false, t: 'Photo d’identité non repérée : la pièce est-elle entière et lisible ?' });
+  }
+  (a.remarques || []).forEach(t => lignes.push({ ok: false, t }));
+  if (!lignes.length) lignes.push({ ok: true, t: 'Image nette et lisible' });
+  return (
+    <ul className="mt-2 space-y-1 text-left">
+      {lignes.map(l => (
+        <li key={l.t} className={`flex gap-1.5 text-[12px] leading-snug ${l.ok ? 'text-leaf' : 'text-gold-deep'}`}>
+          <Icon name={l.ok ? 'check' : 'exclamation'} size={11} className="mt-[3px] shrink-0" />
+          <span>{l.t}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /* Pastille d'état d'une étape */
 function StepBadge({ state }) {
@@ -54,6 +102,28 @@ export default function VerificationPage() {
   const [busy, setBusy] = useState('');
 
   const [files, setFiles] = useState({});
+  const [analyses, setAnalyses] = useState({});
+  const [camera, setCamera] = useState(false);
+  const importSelfie = useRef(null);
+
+  const choisir = async (key, file) => {
+    if (!file) return;
+    setFiles(f => ({ ...f, [key]: file }));
+    setAnalyses(a => ({ ...a, [key]: { analyse: true } }));
+    const resultat = await analyserPiece(file).catch(() => null);
+    setAnalyses(a => ({
+      ...a,
+      [key]: resultat && key === 'selfie' && !resultat.pdf ? { ...resultat, methode: 'import', presence: false } : resultat,
+    }));
+  };
+
+  // Stable : la caméra redémarrerait si la fonction changeait à chaque rendu
+  const selfiePris = useCallback((file, analyse) => {
+    setCamera(false);
+    setFiles(f => ({ ...f, selfie: file }));
+    setAnalyses(a => ({ ...a, selfie: analyse }));
+    toast.success('Selfie pris');
+  }, []);
 
   const load = () =>
     verificationAPI.getStatus()
@@ -80,9 +150,18 @@ export default function VerificationPage() {
     try {
       const data = new FormData();
       Object.entries(files).forEach(([k, f]) => f && data.append(k, f));
+      // Résultat des contrôles faits sur l'appareil, pour l'admin
+      const resume = {};
+      for (const [k, a] of Object.entries(analyses)) {
+        if (!files[k] || !a || a.analyse || a.pdf) continue;
+        const { remarques, ...mesures } = a;
+        resume[k] = mesures;
+      }
+      if (Object.keys(resume).length) data.append('analyse', JSON.stringify(resume));
       const { data: res } = await verificationAPI.submitIdentity(data);
       toast.success(res.message);
       setFiles({});
+      setAnalyses({});
       await load();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Envoi impossible');
@@ -164,22 +243,45 @@ export default function VerificationPage() {
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {DOCS.map(d => (
-                  <label key={d.key}
-                    className={`rounded-xl border border-dashed p-4 cursor-pointer transition-colors text-center
-                      ${files[d.key] ? 'border-leaf bg-leaf/[.05]' : 'border-cream-line hover:border-gold'}`}>
-                    <Icon name={files[d.key] ? 'check' : 'cloud-upload'} size={20}
-                      className={`mx-auto mb-2 ${files[d.key] ? 'text-leaf' : 'text-clay-300'}`} />
-                    <span className="block font-semibold text-ink text-[13px]">{d.label}</span>
-                    <span className="block text-clay-400 text-[11.5px] mt-1">
-                      {files[d.key]?.name?.slice(0, 26) || d.hint}
-                    </span>
-                    <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf"
-                      className="hidden"
-                      onChange={e => setFiles(f => ({ ...f, [d.key]: e.target.files[0] }))} />
-                  </label>
-                ))}
+                {DOCS.map(d => {
+                  const pret = Boolean(files[d.key]);
+                  const contenu = (
+                    <>
+                      <Icon name={pret ? 'check' : d.key === 'selfie' ? 'camera' : 'cloud-upload'} size={20}
+                        className={`mx-auto mb-2 ${pret ? 'text-leaf' : 'text-clay-300'}`} />
+                      <span className="block font-semibold text-ink text-[13px]">{d.label}</span>
+                      <span className="block text-clay-400 text-[11.5px] mt-1">
+                        {(d.key !== 'selfie' && files[d.key]?.name?.slice(0, 26)) || (pret ? 'Photo prête · reprendre' : d.hint)}
+                      </span>
+                      <ResultatPiece kind={d.key} a={analyses[d.key]} />
+                    </>
+                  );
+                  const cadre = `block w-full rounded-xl border border-dashed p-4 cursor-pointer transition-colors text-center
+                    ${pret ? 'border-leaf bg-leaf/[.05]' : 'border-cream-line hover:border-gold'}`;
+                  return d.key === 'selfie' ? (
+                    <button key={d.key} type="button" onClick={() => setCamera(true)} className={cadre}>
+                      {contenu}
+                    </button>
+                  ) : (
+                    <label key={d.key} className={cadre}>
+                      {contenu}
+                      <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf"
+                        className="hidden"
+                        onChange={e => choisir(d.key, e.target.files[0])} />
+                    </label>
+                  );
+                })}
               </div>
+
+              {camera && (
+                <div className="mt-4">
+                  <SelfieCamera onCapture={selfiePris}
+                    onImporter={() => { setCamera(false); importSelfie.current?.click(); }}
+                    onFermer={() => setCamera(false)} />
+                </div>
+              )}
+              <input ref={importSelfie} type="file" accept="image/jpeg,image/png,image/webp"
+                className="hidden" onChange={e => choisir('selfie', e.target.files[0])} />
 
               <p className="text-clay-400 text-[12.5px] mt-4">
                 JPG, PNG, WEBP ou PDF — 5 Mo maximum par fichier.

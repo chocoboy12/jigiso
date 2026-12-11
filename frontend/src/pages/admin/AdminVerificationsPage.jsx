@@ -6,6 +6,25 @@ import { timeAgo } from '../../utils/helpers';
 import toast from 'react-hot-toast';
 
 const DOC_LABELS = { id_front: 'Recto', id_back: 'Verso', selfie: 'Selfie' };
+/**
+ * Contrôles faits sur l'appareil du propriétaire au dépôt. Ils viennent de
+ * son navigateur : utiles pour orienter la revue, jamais une preuve.
+ */
+function controles(kind, a) {
+  if (!a) return [];
+  const l = [];
+  if (kind === 'selfie') {
+    if (a.methode === 'camera' && a.presence) l.push({ ok: true, t: 'Présence vérifiée à la caméra (tête tournée)' });
+    else l.push({ ok: false, t: 'Photo importée : présence non vérifiée' });
+    if (a.methode === 'camera') l.push({ ok: a.pieceVisible, t: a.pieceVisible ? 'Pièce repérée près du visage' : 'Pièce non repérée sur le selfie' });
+  }
+  if (a.visages === 0) l.push({ ok: false, t: 'Aucun visage détecté' });
+  else if (a.visages > 0 && kind !== 'selfie') l.push({ ok: true, t: `${a.visages} visage${a.visages > 1 ? 's' : ''} détecté${a.visages > 1 ? 's' : ''}` });
+  if (a.luminosite !== undefined && (a.luminosite < 55 || a.luminosite > 225)) l.push({ ok: false, t: 'Exposition mauvaise' });
+  else if (a.nettete !== undefined && a.nettete < 200) l.push({ ok: false, t: 'Image floue' });
+  return l;
+}
+
 const TABS = [
   ['pending', 'En attente'],
   ['approved', 'Validés'],
@@ -17,7 +36,7 @@ const TABS = [
  * <img> n'envoie pas d'en-tête Authorization, on récupère le fichier en fetch
  * puis on l'affiche via une URL d'objet locale.
  */
-function SecureDoc({ userId, kind }) {
+function SecureDoc({ userId, kind, analyse }) {
   const [src, setSrc] = useState(null);
   const [failed, setFailed] = useState(false);
 
@@ -47,6 +66,12 @@ function SecureDoc({ userId, kind }) {
           <Icon name="spinner" size={16} className="text-clay-300 animate-spin" />
         )}
       </div>
+      {controles(kind, analyse).map(c => (
+        <p key={c.t} className={`flex gap-1.5 text-[12px] leading-snug mt-1.5 ${c.ok ? 'text-leaf' : 'text-gold-deep'}`}>
+          <Icon name={c.ok ? 'check' : 'exclamation'} size={11} className="mt-[3px] shrink-0" />
+          <span>{c.t}</span>
+        </p>
+      ))}
     </div>
   );
 }
@@ -171,9 +196,16 @@ export default function AdminVerificationsPage() {
                   {v.documents?.length > 0 && (
                     <div className="flex flex-wrap gap-3 mt-5">
                       {v.documents.map(d => (
-                        <SecureDoc key={d.kind} userId={u._id} kind={d.kind} />
+                        <SecureDoc key={d.kind} userId={u._id} kind={d.kind} analyse={v.analyse?.[d.kind]} />
                       ))}
                     </div>
+                  )}
+                  {v.documents?.length > 0 && (
+                    <p className="text-clay-400 text-[12px] mt-3">
+                      {v.analyse
+                        ? 'Contrôles automatiques faits sur l’appareil du propriétaire : indicatifs, la décision reste la vôtre.'
+                        : 'Aucun contrôle automatique pour ce dossier (déposé avant leur mise en place, ou depuis l’application mobile).'}
+                    </p>
                   )}
 
                   {v.rejectionReason && (

@@ -82,6 +82,9 @@ const userSchema = new mongoose.Schema({
       sha256: { type: String },
       uploadedAt: { type: Date, default: Date.now },
     }], select: false, default: [] },
+    /* Contrôles faits sur l'appareil au dépôt (détection de visage,
+       présence devant la caméra, qualité d'image) : indicatifs pour l'admin. */
+    analyse: { type: mongoose.Schema.Types.Mixed },
     submittedAt: { type: Date },
     reviewedAt: { type: Date },
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

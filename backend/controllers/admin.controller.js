@@ -298,6 +298,7 @@ exports.getVerifications = async (req, res) => {
         'ownerVerification.submittedAt',
         'ownerVerification.reviewedAt',
         'ownerVerification.rejectionReason',
+        'ownerVerification.analyse',
         '+ownerVerification.documents',
       ].join(' '))
       .sort({ 'ownerVerification.submittedAt': 1 })
