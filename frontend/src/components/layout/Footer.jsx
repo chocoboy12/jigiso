@@ -62,6 +62,7 @@ export default function Footer() {
                 { to: '/', label: t('Accueil') },
                 { to: '/rechercher', label: t('Rechercher') },
                 { to: '/contact', label: t('Contact') },
+                { to: '/developpeur', label: t('Créer le site de votre entreprise') },
               ].map(l => (
                 <li key={l.to}>
                   <Link to={l.to} className="text-clay-300 hover:text-gold transition-colors">{l.label}</Link>
@@ -109,6 +110,9 @@ export default function Footer() {
             </p>
             <LanguageSwitch tone="dark" />
           </div>
+          <Link to="/developpeur" className="font-mono text-2xs tracking-label uppercase text-clay-500 hover:text-gold transition-colors">
+            {t('Site conçu par Aboubacar Goita · Votre site ?')}
+          </Link>
           <button onClick={openFeedback}
             className="font-mono text-2xs tracking-label uppercase text-clay-500 flex items-center gap-2
                        md:mr-44 hover:text-gold transition-colors">

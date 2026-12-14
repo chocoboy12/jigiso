@@ -23,6 +23,7 @@ import ProfilePage from './pages/ProfilePage';
 import AlertsPage from './pages/AlertsPage';
 import ContactPage from './pages/ContactPage';
 import PhotoCreditsPage from './pages/PhotoCreditsPage';
+import DeveloperPage from './pages/DeveloperPage';
 import AddPropertyPage from './pages/AddPropertyPage';
 import EditPropertyPage from './pages/EditPropertyPage';
 import MyPropertiesPage from './pages/MyPropertiesPage';
@@ -114,6 +115,7 @@ function AppRoutes() {
         <Route path="alertes" element={<PrivateRoute><AlertsPage /></PrivateRoute>} />
         <Route path="contact" element={<ContactPage />} />
         <Route path="credits-photos" element={<PhotoCreditsPage />} />
+        <Route path="developpeur" element={<DeveloperPage />} />
         <Route path="verifier-email" element={<EmailConfirmPage />} />
 
       </Route>
