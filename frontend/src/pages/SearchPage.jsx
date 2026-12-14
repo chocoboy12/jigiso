@@ -177,7 +177,7 @@ export default function SearchPage() {
 
         <div className="flex items-center gap-2.5">
           <button onClick={() => setShowFilters(!showFilters)} className="btn-secondary md:hidden">
-            <Icon name="bars-filter" size={14} /> Filtres
+            <Icon name="bars-filter" size={14} /> {t('Filtres')}
           </button>
 
           {/* Tri */}
@@ -201,7 +201,7 @@ export default function SearchPage() {
               <button onClick={clearFilters} disabled={activeCount === 0}
                 className="text-[13px] text-clay-500 hover:text-terracotta transition-colors
                            disabled:opacity-40 disabled:cursor-default disabled:hover:text-clay-500">
-                Effacer
+                {t('Effacer')}
               </button>
             </div>
 

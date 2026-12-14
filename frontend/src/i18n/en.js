@@ -524,4 +524,16 @@ export const EN = {
   'Langues : français et anglais.': 'Languages: French and English.',
   'Parlons de votre projet.': 'Let’s talk about your project.',
   'Décrivez votre entreprise et ce que vous attendez de votre site : je vous réponds rapidement.': 'Tell me about your business and what you expect from your website: I will get back to you quickly.',
+
+  /* ── Textes restés en français en mode anglais ─────── */
+  'Effacer': 'Clear',
+  'Assistant IA · Mali': 'AI assistant · Mali',
+  'Quel est le prix moyen à ACI 2000 ?': 'What is the average rent in ACI 2000?',
+  'Quel quartier pour un petit budget ?': 'Which neighbourhood for a small budget?',
+  'Comment contacter un propriétaire ?': 'How do I contact an owner?',
+  'Différence villa et maison ?': 'Villa or house: what is the difference?',
+  'Itinéraire vers le secteur': 'Directions to the area',
+  'Itinéraire vers {title}': 'Directions to {title}',
+  'Emplacement approximatif.': 'Approximate location.',
+  'Le cercle couvre le secteur (± 400 m) ; l’adresse exacte vous est communiquée quand le propriétaire confirme votre visite.': 'The circle covers the area (± 400 m); you get the exact address once the owner confirms your visit.',
 };

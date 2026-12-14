@@ -115,7 +115,7 @@ export default function MaliBot({ propertyContext }) {
                 <p className="text-cream font-display font-bold text-sm">{t('Assistant JIGISO')}</p>
                 <p className="text-gray-400 text-xs flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 bg-accent-400 rounded-full inline-block" />
-                  Assistant IA · Mali
+                  {t('Assistant IA · Mali')}
                 </p>
               </div>
             </div>
@@ -169,9 +169,9 @@ export default function MaliBot({ propertyContext }) {
           {messages.length <= 1 && (
             <div className="px-3 pb-2 flex flex-wrap gap-1.5">
               {SUGGESTIONS.map((s, i) => (
-                <button key={i} onClick={() => send(s)}
+                <button key={i} onClick={() => send(t(s))}
                   className="text-[11px] border border-ink/15 text-clay-500 px-2.5 py-1.5 rounded-pill hover:border-ink hover:text-ink transition-colors text-left">
-                  {s}
+                  {t(s)}
                 </button>
               ))}
             </div>

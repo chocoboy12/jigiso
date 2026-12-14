@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Icon from '../common/Icon';
+import { useT } from '../../context/LanguageContext';
 
 /**
  * Carte d'une annonce, avec bouton d'itinéraire.
@@ -20,6 +21,7 @@ const pinIcon = L.divIcon({
 });
 
 export default function PropertyMap({ location, title, approx = false, className = '' }) {
+  const t = useT();
   const host = useRef(null);
   const map = useRef(null);
 
@@ -53,12 +55,12 @@ export default function PropertyMap({ location, title, approx = false, className
       <a href={directionsUrl} target="_blank" rel="noopener noreferrer"
         className="btn-primary w-full mt-3 flex items-center justify-center gap-2">
         <Icon name="route" size={16} />
-        {approx ? 'Itinéraire vers le secteur' : `Itinéraire${title ? ` vers ${title}` : ''}`}
+        {approx ? t('Itinéraire vers le secteur') : title ? t('Itinéraire vers {title}', { title }) : t('Itinéraire')}
       </a>
       {approx && (
         <p className="mt-3 text-[13px] text-clay-500">
-          <strong className="text-gold-deep">Emplacement approximatif.</strong> Le cercle couvre le secteur (± 400 m) ;
-          l’adresse exacte vous est communiquée quand le propriétaire confirme votre visite.
+          <strong className="text-gold-deep">{t('Emplacement approximatif.')}</strong>{' '}
+          {t('Le cercle couvre le secteur (± 400 m) ; l’adresse exacte vous est communiquée quand le propriétaire confirme votre visite.')}
         </p>
       )}
     </div>
