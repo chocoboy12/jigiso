@@ -34,6 +34,8 @@ coverage/
 # Photos d'annonces, de profil et pièces d'identité : des données
 # personnelles, qui n'ont rien à faire dans un dépôt.
 uploads/
+# Sauvegardes de la base (scripts de migration) : mêmes données personnelles
+sauvegardes/
 
 # ── Flutter / Dart ───────────────────────────────────────────────────
 .dart_tool/
