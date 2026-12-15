@@ -1,3 +1,4 @@
+import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AuthModalProvider } from './context/AuthModalContext';
@@ -5,37 +6,68 @@ import { LanguageProvider } from './context/LanguageContext';
 import { FeedbackProvider } from './context/FeedbackContext';
 import SplashScreen from './components/common/SplashScreen';
 import AuthModal from './components/auth/AuthModal';
-
 import MainLayout from './components/layout/MainLayout';
-import ConsoleLayout from './components/layout/ConsoleLayout';
-
 import HomePage from './pages/HomePage';
-import SearchPage from './pages/SearchPage';
-import PropertyDetailPage from './pages/PropertyDetailPage';
 import AuthRedirect from './pages/AuthRedirect';
-import EmailConfirmPage from './pages/EmailConfirmPage';
-import VerificationPage from './pages/VerificationPage';
-import DashboardPage from './pages/DashboardPage';
-import FavoritesPage from './pages/FavoritesPage';
-import RequestsPage from './pages/RequestsPage';
-import MessagesPage from './pages/MessagesPage';
-import ProfilePage from './pages/ProfilePage';
-import AlertsPage from './pages/AlertsPage';
-import ContactPage from './pages/ContactPage';
-import PhotoCreditsPage from './pages/PhotoCreditsPage';
-import DeveloperPage from './pages/DeveloperPage';
-import AddPropertyPage from './pages/AddPropertyPage';
-import EditPropertyPage from './pages/EditPropertyPage';
-import MyPropertiesPage from './pages/MyPropertiesPage';
-import OwnerDashboardPage from './pages/OwnerDashboardPage';
-import AdminDashboardPage from './pages/admin/AdminDashboardPage';
-import AdminUsersPage from './pages/admin/AdminUsersPage';
-import AdminPropertiesPage from './pages/admin/AdminPropertiesPage';
-import AdminReportsPage from './pages/admin/AdminReportsPage';
-import AdminVerificationsPage from './pages/admin/AdminVerificationsPage';
-import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage';
-import AdminMobilePage from './pages/admin/AdminMobilePage';
-import AdminLieuxPage from './pages/admin/AdminLieuxPage';
+
+/* ── Chargement à la demande ───────────────────────────────────
+   Seul l'accueil part avec le site. Chaque autre page (admin, carte,
+   publication…) est un petit fichier téléchargé quand on l'ouvre :
+   le premier affichage est bien plus rapide, surtout sur mobile. */
+const PageSpinner = () => (
+  <div className="flex items-center justify-center min-h-[50vh]">
+    <div className="animate-spin w-8 h-8 border-[3px] border-gold border-t-transparent rounded-full"/>
+  </div>
+);
+/* Après une mise à jour du site, les anciens fichiers n'existent plus :
+   un onglet resté ouvert recharge alors la page une fois, au lieu d'afficher
+   une page blanche. */
+const chargerAvecReprise = (charger) => () => charger().then((m) => {
+  sessionStorage.removeItem('jigiso_recharge');
+  return m;
+}, (err) => {
+  if (!sessionStorage.getItem('jigiso_recharge')) {
+    sessionStorage.setItem('jigiso_recharge', '1');
+    window.location.reload();
+    return new Promise(() => {});
+  }
+  throw err;
+});
+const page = (importer) => {
+  const charger = chargerAvecReprise(importer);
+  const Page = lazy(charger);
+  const Chargee = (props) => <Suspense fallback={<PageSpinner />}><Page {...props} /></Suspense>;
+  Chargee.precharger = charger;
+  return Chargee;
+};
+
+const ConsoleLayout = page(() => import('./components/layout/ConsoleLayout'));
+
+const SearchPage = page(() => import('./pages/SearchPage'));
+const PropertyDetailPage = page(() => import('./pages/PropertyDetailPage'));
+const EmailConfirmPage = page(() => import('./pages/EmailConfirmPage'));
+const VerificationPage = page(() => import('./pages/VerificationPage'));
+const DashboardPage = page(() => import('./pages/DashboardPage'));
+const FavoritesPage = page(() => import('./pages/FavoritesPage'));
+const RequestsPage = page(() => import('./pages/RequestsPage'));
+const MessagesPage = page(() => import('./pages/MessagesPage'));
+const ProfilePage = page(() => import('./pages/ProfilePage'));
+const AlertsPage = page(() => import('./pages/AlertsPage'));
+const ContactPage = page(() => import('./pages/ContactPage'));
+const PhotoCreditsPage = page(() => import('./pages/PhotoCreditsPage'));
+const DeveloperPage = page(() => import('./pages/DeveloperPage'));
+const AddPropertyPage = page(() => import('./pages/AddPropertyPage'));
+const EditPropertyPage = page(() => import('./pages/EditPropertyPage'));
+const MyPropertiesPage = page(() => import('./pages/MyPropertiesPage'));
+const OwnerDashboardPage = page(() => import('./pages/OwnerDashboardPage'));
+const AdminDashboardPage = page(() => import('./pages/admin/AdminDashboardPage'));
+const AdminUsersPage = page(() => import('./pages/admin/AdminUsersPage'));
+const AdminPropertiesPage = page(() => import('./pages/admin/AdminPropertiesPage'));
+const AdminReportsPage = page(() => import('./pages/admin/AdminReportsPage'));
+const AdminVerificationsPage = page(() => import('./pages/admin/AdminVerificationsPage'));
+const AdminAnalyticsPage = page(() => import('./pages/admin/AdminAnalyticsPage'));
+const AdminMobilePage = page(() => import('./pages/admin/AdminMobilePage'));
+const AdminLieuxPage = page(() => import('./pages/admin/AdminLieuxPage'));
 
 const Spinner = () => (
   <div className="flex items-center justify-center min-h-screen">
@@ -149,7 +181,22 @@ function AppRoutes() {
   );
 }
 
+/* Une fois le site affiché, on prépare en silence les pages les plus
+   visitées, pour qu'elles s'ouvrent sans attente. */
+const usePrechargement = () => {
+  useEffect(() => {
+    const lancer = () => [SearchPage, PropertyDetailPage].forEach(p => p.precharger().catch(() => {}));
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(lancer, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(lancer, 2500);
+    return () => clearTimeout(id);
+  }, []);
+};
+
 export default function App() {
+  usePrechargement();
   return (
     <LanguageProvider>
       <AuthProvider>
