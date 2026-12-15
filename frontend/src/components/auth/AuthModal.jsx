@@ -153,7 +153,7 @@ export default function AuthModal() {
 
         {/* ══ Cadenas ══ */}
         <section className="neu-visual" aria-hidden="true">
-          <div className="neu-brand"><img src="/logo-mark.png" alt="" />JIGISO</div>
+          <div className="neu-brand">JIGISO</div>
           <span className="neu-ring r1" /><span className="neu-ring r2" /><span className="neu-ring r3" />
           <div className={`neu-lock ${valide ? 'ready open' : ''}`}>
             <div className="neu-shackle" />

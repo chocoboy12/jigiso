@@ -143,7 +143,7 @@ exports.getAllProperties = async (req, res) => {
     const total = await Property.countDocuments(filter);
     const properties = await Property.find(filter)
       .select('+risk')
-      .populate('owner', 'name email phone')
+      .populate('owner', 'name email phone profileImage')
       .sort(risque ? { 'risk.score': -1, createdAt: -1 } : { createdAt: -1 })
       .skip((parseInt(page) - 1) * parseInt(limit))
       .limit(parseInt(limit));

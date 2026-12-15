@@ -8,6 +8,7 @@ import {
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { adminAPI } from '../../services/api';
+import { resolveImageUrl } from '../../utils/helpers';
 import { useViewKey } from './Glass';
 import './admin-glass.css';
 
@@ -175,7 +176,6 @@ export default function AdminShell() {
         aria-label="Navigation de l'administration">
         <div className="mx-main">
           <div className="mx-brand">
-            <div className="mx-logo"><img src="/logo-mark.png" alt="" /></div>
             <div className="mx-brand-text"><b>JIGISO</b><small>Administration</small></div>
             <button className="mx-toggle" onClick={() => setCollapsed(c => !c)}
               title={collapsed ? 'Déplier la barre' : 'Replier la barre'}
@@ -249,7 +249,12 @@ export default function AdminShell() {
           </div>
 
           <div className="mx-user">
-            <div className="mx-avatar">{initials}</div>
+            <div className="mx-avatar">
+              {user?.profileImage?.url
+                ? <img src={resolveImageUrl(user.profileImage.url)} alt=""
+                    onError={e => { e.currentTarget.style.display = 'none'; }} />
+                : initials}
+            </div>
             <div className="mx-user-text"><b>{user?.name}</b><small>{user?.email || 'Équipe JIGISO'}</small></div>
             <button className="mx-more" onClick={handleLogout} title="Déconnexion" aria-label="Déconnexion">
               <LogOut size={16} />

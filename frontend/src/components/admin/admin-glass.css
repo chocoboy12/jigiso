@@ -335,3 +335,5 @@
   .ag-main { padding: 18px; }
 }
 .ag-search2 input::placeholder { color: var(--ag-muted); }
+
+.mx-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }

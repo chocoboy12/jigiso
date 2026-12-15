@@ -4,7 +4,7 @@ import { Search, Check, X, Eye, Image as ImageIcon, MapPin, CheckCheck, RotateCc
 import toast from 'react-hot-toast';
 import { Seg } from '../../components/admin/Glass';
 import { adminAPI } from '../../services/api';
-import { formatNumber, getMainImage, timeAgo, PROPERTY_TYPES } from '../../utils/helpers';
+import { formatNumber, getMainImage, timeAgo, PROPERTY_TYPES, resolveImageUrl } from '../../utils/helpers';
 
 /**
  * Modération des annonces, en cartes.
@@ -183,7 +183,13 @@ export default function AdminDashboardPage() {
                   <div className="ag-ttl">{p.title}</div>
                   <div className="ag-addr"><MapPin size={12} />{[p.neighborhood, p.city].filter(Boolean).join(', ')}</div>
                   <div className="ag-agent">
-                    <span className="ag-ini" style={{ background: teinte(p.owner?.name) }}>{initiales(p.owner?.name)}</span>
+                    <span className="ag-ini" style={{ background: teinte(p.owner?.name), overflow: 'hidden' }}>
+                      {p.owner?.profileImage?.url
+                        ? <img src={resolveImageUrl(p.owner.profileImage.url)} alt=""
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            onError={e => { e.currentTarget.remove(); }} />
+                        : initiales(p.owner?.name)}
+                    </span>
                     <div><b>{p.owner?.name || 'Propriétaire inconnu'}</b><small>déposée {timeAgo(p.createdAt)}</small></div>
                   </div>
                   <div className="ag-flags">
