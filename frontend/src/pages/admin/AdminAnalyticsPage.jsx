@@ -1,255 +1,195 @@
-import { useState, useEffect } from 'react';
-import { ConsoleHeader } from '../../components/layout/ConsoleHeader';
-import LineChart from '../../components/charts/LineChart';
-import BarChart from '../../components/charts/BarChart';
-import PieChart from '../../components/charts/PieChart';
-import { SERIES, libelleSemaine } from '../../components/charts/theme';
-import Icon from '../../components/common/Icon';
-import { useFormeGraphique } from '../../components/charts/useFormeGraphique';
+import { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Home, FileCheck2, FilePlus2, UserPlus, Building2, Users, Eye, ShieldCheck,
+  Star, MessageSquare, Flag, KeyRound, ChevronDown, ChevronUp,
+} from 'lucide-react';
+import { Stat, Seg, Bars, Donut } from '../../components/admin/Glass';
+import { libelleSemaine } from '../../components/charts/theme';
+import { useAuth } from '../../context/AuthContext';
 import { adminAPI } from '../../services/api';
 import { formatNumber, PROPERTY_TYPES } from '../../utils/helpers';
 
 /**
- * Tableau de bord analytique.
+ * Tableau de bord de l'administration.
  *
- * Tous les chiffres viennent d'agrégations sur la base. Rien n'est estimé,
- * et les périodes sans activité valent zéro — pas d'interpolation qui
- * ferait croire à une tendance.
- *
- * Chaque graphique a un état vide explicite : avec une seule annonce, un
- * diagramme à une barre n'apprend rien et vaut moins qu'une phrase.
+ * Tous les chiffres viennent d'agrégations sur la base : rien n'est estimé.
+ * Les semaines sans activité valent zéro, et une évolution n'est affichée
+ * que si la semaine précédente permet de la calculer.
  */
+/* Teintes de la charte JIGISO : ocre, vert feuille, terre cuite, bleu fleuve, encre douce… */
+const TEINTES = ['#C98A1E', '#1E6B3C', '#B4532A', '#2B5F7A', '#8A5E10', '#4A4636', '#A5622C'];
 
-/* Chiffre vedette : police d'interface, chasse proportionnelle.
-   Les chiffres alignés en colonne (tableau, axes) prennent la chasse fixe,
-   pas ceux-ci. */
-function Tuile({ libelle, valeur, note, accent }) {
-  return (
-    <div className="card p-5">
-      <p className="font-mono text-2xs tracking-label uppercase text-clay-400">{libelle}</p>
-      <p className="font-sans font-bold text-ink text-[32px] leading-none mt-2.5"
-        style={accent ? { color: accent } : undefined}>
-        {valeur}
-      </p>
-      {note && <p className="text-clay-500 text-[12.5px] mt-1.5">{note}</p>}
-    </div>
-  );
-}
-
-function Carte({ titre, sous, children, vide, forme, setForme }) {
-  return (
-    <section className="card p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="font-display font-bold text-ink text-[16.5px]">{titre}</h2>
-          {sous && <p className="text-clay-500 text-[13px] mt-1">{sous}</p>}
-        </div>
-
-        {/* Bascule barres / anneau. Les barres classent et comparent, l'anneau
-            montre une part dans un tout : ce sont deux lectures différentes,
-            pas deux habillages du même graphique. */}
-        {setForme && !vide && (
-          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-pill border border-ink/10 shrink-0">
-            {[
-              { v: 'barres', icon: 'chart-histogram', libelle: 'Barres' },
-              { v: 'anneau', icon: 'chart-pie',       libelle: 'Anneau' },
-            ].map(f => (
-              <button key={f.v} type="button" onClick={() => setForme(f.v)}
-                aria-pressed={forme === f.v} title={f.libelle}
-                className={`px-3 py-1.5 rounded-pill text-[12px] font-semibold inline-flex items-center gap-1.5
-                            transition-colors ${
-                  forme === f.v ? 'bg-ink text-cream' : 'text-clay-500 hover:text-ink'}`}>
-                <Icon name={f.icon} size={12} /> {f.libelle}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="mt-5">
-        {vide
-          ? <p className="text-clay-400 text-[13.5px] py-8 text-center">{vide}</p>
-          : children}
-      </div>
-    </section>
-  );
-}
+/* Évolution en % entre deux semaines ; null si elle n'a pas de sens */
+const evolution = (maintenant, avant) =>
+  avant > 0 ? Math.round(((maintenant - avant) / avant) * 100) : null;
 
 export default function AdminAnalyticsPage() {
+  const { user } = useAuth();
   const [d, setD] = useState(null);
+  const [signalements, setSignalements] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [serie, setSerie] = useState('annonces');
+  const [semaines, setSemaines] = useState(12);
   const [tableau, setTableau] = useState(false);
-  /* Une préférence par carte, mémorisée : l'admin retrouve sa vue. */
-  const [formeVilles, setFormeVilles] = useFormeGraphique('villes');
-  const [formeTypes, setFormeTypes] = useFormeGraphique('types');
-  const [formeStatuts, setFormeStatuts] = useFormeGraphique('statuts');
 
   useEffect(() => {
-    adminAPI.getAnalytics()
-      .then(({ data }) => setD(data))
+    Promise.all([
+      adminAPI.getAnalytics(),
+      adminAPI.getStats().catch(() => null),
+    ])
+      .then(([a, s]) => { setD(a.data); setSignalements(s?.data.stats.reports.pending || 0); })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
+  const barres = useMemo(() => {
+    if (!d) return [];
+    return d.activite.slice(-semaines).map(s => ({
+      x: libelleSemaine(s.semaine),
+      v: s[serie],
+      tip: `Semaine du ${libelleSemaine(s.semaine)} : ${s[serie]} ${serie === 'annonces' ? 'annonce(s) déposée(s)' : 'compte(s) créé(s)'}`,
+    }));
+  }, [d, serie, semaines]);
+
   if (loading) {
     return (
-      <div className="px-6 sm:px-9 py-9">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => <div key={i} className="skeleton h-28 rounded-card" />)}
-        </div>
-        <div className="skeleton h-72 rounded-card mt-6" />
+      <div className="ag-grid ag-g-4">
+        {[...Array(8)].map((_, i) => <div key={i} className="ag-glass" style={{ height: 128, opacity: .6 }} />)}
       </div>
     );
   }
-  if (!d) return <p className="px-9 py-9 text-clay-500">Chiffres indisponibles.</p>;
+  if (!d) return <div className="ag-glass ag-empty">Chiffres indisponibles : l'API ne répond pas.</div>;
 
   const k = d.kpis;
-  const activite = d.activite.map(s => ({ x: s.semaine, annonces: s.annonces, comptes: s.comptes }));
-  const totalPeriode = activite.reduce((a, s) => a + s.annonces + s.comptes, 0);
+  const act = d.activite;
+  const cette = act[act.length - 1] || { annonces: 0, comptes: 0 };
+  const avant = act[act.length - 2] || { annonces: 0, comptes: 0 };
+  const aTraiter = k.enAttente + k.kycEnAttente + signalements;
+  const totalBarres = barres.reduce((a, b) => a + b.v, 0);
+
+  const catalogue = [
+    { nom: 'Publiées', valeur: d.moderation.publiees, couleur: '#1E6B3C' },
+    { nom: 'En attente', valeur: d.moderation.enAttente, couleur: '#C98A1E' },
+    { nom: 'Refusées', valeur: d.moderation.refusees, couleur: '#B4532A' },
+    { nom: 'Louées', valeur: d.moderation.loues, couleur: '#2B5F7A' },
+  ];
+  const totalCatalogue = catalogue.reduce((a, p) => a + p.valeur, 0);
 
   const villes = d.parVille.map(v => ({
-    nom: v.ville, valeur: v.annonces,
-    detail: v.prixMoyen ? `${formatNumber(v.prixMoyen)} F` : undefined,
+    x: v.ville, v: v.annonces,
+    tip: `${v.ville} : ${v.annonces} annonce(s)${v.prixMoyen ? ` · ${formatNumber(v.prixMoyen)} FCFA en moyenne` : ''}`,
   }));
-  const types = d.parType.map(t => ({
+  const types = d.parType.map((t, i) => ({
     nom: PROPERTY_TYPES.find(p => p.value === t.type)?.label || t.type,
-    valeur: t.annonces,
+    valeur: t.annonces, couleur: TEINTES[i % TEINTES.length],
   }));
 
-  const moderation = [
-    { nom: 'Publiées', valeur: d.moderation.publiees },
-    { nom: 'En attente', valeur: d.moderation.enAttente },
-    { nom: 'Refusées', valeur: d.moderation.refusees },
-    { nom: 'Louées', valeur: d.moderation.loues },
-  ].filter(x => x.valeur > 0);
+  const prenom = (user?.name || '').split(' ')[0];
+  const heure = new Date().getHours();
+  const salut = heure < 18 ? 'Bonjour' : 'Bonsoir';
+  const date = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   return (
-    <div className="px-6 sm:px-9 py-9">
-      <ConsoleHeader
-        eyebrow="Administration · Statistiques"
-        title="Vue d'ensemble"
-        stats={[
-          { label: 'Annonces publiées', value: formatNumber(k.annonces) },
-          { label: 'En attente', value: formatNumber(k.enAttente),
-            note: k.enAttente ? 'à traiter' : 'file vide' },
-          { label: 'Propriétaires', value: formatNumber(k.proprietaires) },
-          { label: 'Vues cumulées', value: formatNumber(k.vues) },
-        ]}
-      />
-
-      {/* ── Chiffres secondaires ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
-        <Tuile libelle="Locataires inscrits" valeur={formatNumber(k.locataires)} />
-        <Tuile libelle="Dossiers d'identité" valeur={formatNumber(k.kycEnAttente)}
-          note={k.kycEnAttente ? 'en attente de revue' : 'aucun en attente'} />
-        <Tuile libelle="Avis locataires" valeur={formatNumber(k.avis)}
-          note={k.noteMoyenne ? `note moyenne ${k.noteMoyenne}/5` : 'aucun avis'} />
-        <Tuile libelle="Retours sur le site" valeur={formatNumber(k.retours)}
-          note={k.satisfaction ? `satisfaction ${k.satisfaction}/5` : 'aucun retour'} />
+    <>
+      <div className="ag-head">
+        <div>
+          <h1>{salut}{prenom ? `, ${prenom}` : ''}</h1>
+          <p style={{ textTransform: 'none' }}>
+            {date.charAt(0).toUpperCase() + date.slice(1)} · {aTraiter > 0
+              ? `${aTraiter} élément${aTraiter > 1 ? 's' : ''} à traiter`
+              : 'rien en attente'}
+          </p>
+        </div>
+        <div className="actions">
+          <Link to="/admin/verifications" className="ag-btn ghost"><ShieldCheck size={15} />Identités</Link>
+          <Link to="/admin" className="ag-btn dark"><FileCheck2 size={15} />Ouvrir la modération</Link>
+        </div>
       </div>
 
-      {/* ── Activité ── */}
-      <div className="mt-6">
-        <Carte
-          titre="Activité des 12 dernières semaines"
-          sous="Annonces déposées et comptes créés, par semaine."
-          vide={totalPeriode === 0
-            ? "Aucune annonce ni inscription sur la période. Le graphique apparaîtra dès la première activité."
-            : null}>
-          <LineChart
-            data={activite}
-            series={[{ cle: 'annonces', nom: 'Annonces déposées' },
-                     { cle: 'comptes', nom: 'Comptes créés' }]}
-            formatX={libelleSemaine}
-          />
-        </Carte>
+      {/* ── Activité + catalogue ── */}
+      <div className="ag-grid ag-g-main">
+        <section className="ag-glass ag-card">
+          <div className="ag-card-head">
+            <div>
+              <h3>Activité par semaine</h3>
+              <div className="ag-sub">
+                {totalBarres} {serie === 'annonces' ? 'annonce(s) déposée(s)' : 'compte(s) créé(s)'} sur les {semaines} dernières semaines
+              </div>
+            </div>
+            <div className="right">
+              <Seg label="Série" value={serie} onChange={setSerie}
+                options={[['annonces', 'Annonces'], ['comptes', 'Comptes']]} />
+              <Seg label="Période" value={semaines} onChange={setSemaines}
+                options={[[4, '4 sem.'], [8, '8 sem.'], [12, '12 sem.']]} />
+            </div>
+          </div>
+          {totalBarres === 0
+            ? <div className="ag-empty">Aucune activité sur la période. Le graphique apparaîtra dès la première.</div>
+            : <Bars data={barres} />}
+        </section>
+
+        <section className="ag-glass ag-card">
+          <h3>État du catalogue</h3>
+          <div className="ag-sub">Toutes les annonces, par statut. Cliquez un statut pour le mettre en avant.</div>
+          {totalCatalogue === 0
+            ? <div className="ag-empty">Aucune annonce en base.</div>
+            : <Donut parts={catalogue} center={<><b>{formatNumber(totalCatalogue)}</b><small>annonces</small></>} />}
+        </section>
+      </div>
+
+      {/* ── Chiffres ── */}
+      <div className="ag-grid ag-g-4" style={{ marginTop: 16 }}>
+        <Stat icon={Home} value={k.annonces} label="Annonces publiées" hint="visibles sur le site" />
+        <Stat icon={FileCheck2} value={k.enAttente} label="En attente de validation" hint={k.enAttente ? 'dans la file de modération' : 'file vide'} />
+        <Stat icon={FilePlus2} value={cette.annonces} label="Déposées cette semaine"
+          hint={`${avant.annonces} la semaine dernière`} chip={evolution(cette.annonces, avant.annonces)} />
+        <Stat icon={UserPlus} value={cette.comptes} label="Comptes créés cette semaine"
+          hint={`${avant.comptes} la semaine dernière`} chip={evolution(cette.comptes, avant.comptes)} />
+        <Stat icon={Building2} value={k.proprietaires} label="Propriétaires" hint="comptes propriétaires" />
+        <Stat icon={Users} value={k.locataires} label="Locataires" hint="comptes locataires" />
+        <Stat icon={Eye} value={k.vues} label="Vues cumulées" hint="toutes annonces confondues" />
+        <Stat icon={KeyRound} value={k.loues} label="Logements loués" hint="marqués loués par leur propriétaire" />
+        <Stat icon={ShieldCheck} value={k.kycEnAttente} label="Identités à vérifier" hint={k.kycEnAttente ? 'dossiers en attente' : 'aucun en attente'} />
+        <Stat icon={Flag} value={signalements} label="Signalements ouverts" hint={signalements ? 'à examiner' : 'aucun en attente'} />
+        <Stat icon={Star} value={k.avis} label="Avis locataires" hint={k.noteMoyenne ? `note moyenne ${k.noteMoyenne}/5` : 'aucun avis'} />
+        <Stat icon={MessageSquare} value={k.retours} label="Retours sur le site" hint={k.satisfaction ? `satisfaction ${k.satisfaction}/5` : 'aucun retour'} />
       </div>
 
       {/* ── Répartitions ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-        <Carte
-          titre="Annonces par ville"
-          sous="Prix moyen indiqué à droite."
-          forme={formeVilles} setForme={setFormeVilles}
-          vide={villes.length < 2
-            ? villes.length === 1
-              ? `Une seule ville couverte : ${villes[0].nom}, ${villes[0].valeur} annonce. Ni barre ni anneau n'apprendraient rien de plus.`
-              : 'Aucune annonce publiée.'
-            : null}>
-          {formeVilles === 'anneau'
-            ? <PieChart data={villes} />
-            : <BarChart data={villes} couleur={SERIES[0]} />}
-        </Carte>
-
-        <Carte
-          titre="Annonces par type"
-          forme={formeTypes} setForme={setFormeTypes}
-          vide={types.length < 2
-            ? types.length === 1
-              ? `Un seul type publié : ${types[0].nom}.`
-              : 'Aucune annonce publiée.'
-            : null}>
-          {formeTypes === 'anneau'
-            ? <PieChart data={types} />
-            : <BarChart data={types} couleur={SERIES[1]} />}
-        </Carte>
+      <div className="ag-grid ag-g-2" style={{ marginTop: 16 }}>
+        <section className="ag-glass ag-card">
+          <h3>Annonces par ville</h3>
+          <div className="ag-sub">Survolez une barre pour le prix moyen.</div>
+          {villes.length < 2
+            ? <div className="ag-empty">{villes.length === 1
+                ? `Une seule ville couverte : ${villes[0].x}, ${villes[0].v} annonce(s). Un graphique n'apprendrait rien de plus.`
+                : 'Aucune annonce publiée.'}</div>
+            : <Bars data={villes} />}
+        </section>
+        <section className="ag-glass ag-card">
+          <h3>Annonces par type</h3>
+          <div className="ag-sub">Annonces publiées.</div>
+          {types.length < 2
+            ? <div className="ag-empty">{types.length === 1 ? `Un seul type publié : ${types[0].nom}.` : 'Aucune annonce publiée.'}</div>
+            : <Donut parts={types} center={<><b>{types.reduce((a, t) => a + t.valeur, 0)}</b><small>publiées</small></>} />}
+        </section>
       </div>
 
-      {/* ── Modération ── */}
-      <div className="mt-6">
-        <Carte
-          titre="État du catalogue"
-          sous="Répartition des annonces par statut."
-          forme={formeStatuts} setForme={setFormeStatuts}
-          vide={moderation.length === 0
-            ? 'Aucune annonce en base.'
-            : moderation.length === 1
-              // Un diagramme à une seule barre ne compare rien : la phrase
-              // porte la même information et se lit plus vite.
-              ? `Toutes les annonces sont dans le même état : ${moderation[0].valeur} ${moderation[0].nom.toLowerCase()}.`
-              : null}>
-          {formeStatuts === 'anneau'
-            ? <PieChart data={moderation} />
-            : <BarChart data={moderation} couleur={SERIES[2]} />}
-        </Carte>
-      </div>
-
-      {/* ── Vue tableau ──
-          Obligatoire : deux teintes de série passent sous le seuil de
-          contraste de 3:1 avec le fond. Les valeurs doivent donc rester
-          lisibles sans dépendre de la couleur. */}
-      <div className="mt-6">
-        <button onClick={() => setTableau(t => !t)}
-          className="btn-secondary inline-flex items-center gap-2">
-          <Icon name={tableau ? 'angle-up' : 'angle-down'} size={13} />
+      {/* ── Les chiffres en tableau, lisibles sans dépendre des couleurs ── */}
+      <div style={{ marginTop: 16 }}>
+        <button onClick={() => setTableau(t => !t)} className="ag-btn ghost">
+          {tableau ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           {tableau ? 'Masquer le tableau' : 'Afficher les chiffres en tableau'}
         </button>
-
         {tableau && (
-          <div className="card overflow-x-auto mt-4">
-            <table className="w-full text-[13.5px]">
+          <div className="ag-glass ag-card" style={{ marginTop: 12, overflowX: 'auto' }}>
+            <table className="ag-table">
               <caption className="sr-only">Activité hebdomadaire</caption>
-              <thead className="bg-cream border-b border-cream-line">
-                <tr>
-                  {['Semaine du', 'Annonces déposées', 'Comptes créés'].map(h => (
-                    <th key={h} scope="col"
-                      className="text-left font-mono text-2xs tracking-label uppercase text-clay-500 px-5 py-3">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-cream-line">
-                {activite.map(s => (
-                  <tr key={s.x}>
-                    <td className="px-5 py-2.5 text-clay-600">{libelleSemaine(s.x)}</td>
-                    <td className="px-5 py-2.5 text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {s.annonces}
-                    </td>
-                    <td className="px-5 py-2.5 text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {s.comptes}
-                    </td>
-                  </tr>
+              <thead><tr><th scope="col">Semaine du</th><th scope="col">Annonces déposées</th><th scope="col">Comptes créés</th></tr></thead>
+              <tbody>
+                {act.map(s => (
+                  <tr key={s.semaine}><td>{libelleSemaine(s.semaine)}</td><td>{s.annonces}</td><td>{s.comptes}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -257,9 +197,9 @@ export default function AdminAnalyticsPage() {
         )}
       </div>
 
-      <p className="text-clay-400 text-[12.5px] mt-6">
-        Chiffres calculés en direct sur la base, période du {d.periode.depuis} à aujourd'hui.
+      <p className="on-bg" style={{ fontSize: 12.5, marginTop: 16 }}>
+        Chiffres calculés en direct sur la base, du {d.periode.depuis} à aujourd'hui.
       </p>
-    </div>
+    </>
   );
 }

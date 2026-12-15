@@ -1,187 +1,222 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import Icon from '../../components/common/Icon';
-import { ConsoleHeader, PeriodSelect } from '../../components/layout/ConsoleHeader';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Search, Check, X, Eye, Image as ImageIcon, MapPin, CheckCheck, RotateCcw } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { Seg } from '../../components/admin/Glass';
 import { adminAPI } from '../../services/api';
 import { formatNumber, getMainImage, timeAgo, PROPERTY_TYPES } from '../../utils/helpers';
-import toast from 'react-hot-toast';
-
-/* Teinte de repli derrière la vignette, par type de bien */
-const TYPE_TINT = {
-  villa: '#B4532A', maison: '#8E3F1F', appartement: '#2B5F7A',
-  studio: '#8A5E10', chambre: '#A5622C', bureau: '#3A5A34', terrain: '#4A4636',
-};
 
 /**
- * Signale ce qui mérite un coup d'œil avant de valider — calculé sur place,
- * pas de champ dédié en base.
+ * Modération des annonces, en cartes.
+ *
+ * Chaque annonce déposée passe ici avant d'être visible sur le site.
+ * Les alertes sont calculées sur place (photos, adresse) ou viennent du
+ * score de risque calculé par le serveur.
  */
-function flagsFor(p, avgPrice) {
-  const flags = [];
-  if ((p.images?.length || 0) < 3) flags.push('Photos insuffisantes');
-  if (avgPrice && p.price > avgPrice * 3) flags.push('Prix inhabituel');
-  if (!p.address?.trim()) flags.push('Adresse floue');
-  return flags;
+const STATUTS = [
+  ['pending', 'En attente'],
+  ['approved', 'Publiées'],
+  ['rejected', 'Refusées'],
+];
+const LIBELLE = Object.fromEntries(STATUTS);
+const TEINTES = ['#C98A1E', '#1E6B3C', '#B4532A', '#2B5F7A', '#8A5E10', '#4A4636', '#A5622C'];
+const teinte = s => TEINTES[[...(s || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % TEINTES.length];
+
+/** Ce qui mérite un coup d'œil avant de valider. */
+function alertesDe(p) {
+  const a = [];
+  const n = p.images?.length || 0;
+  if (n < 3) a.push({ t: n === 0 ? 'Aucune photo' : 'Peu de photos', grave: n === 0 });
+  if (!p.address?.trim()) a.push({ t: 'Adresse floue' });
+  if (p.risk?.level === 'eleve' || p.risk?.level === 'moyen') {
+    (p.risk.reasons?.length ? p.risk.reasons.slice(0, 2) : ['Risque ' + p.risk.level])
+      .forEach(r => a.push({ t: r, grave: p.risk.level === 'eleve' }));
+  }
+  return a;
 }
 
+const initiales = nom => (nom || '?').split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState(null);
-  const [queue, setQueue] = useState([]);
+  const [params, setParams] = useSearchParams();
+  const [listes, setListes] = useState({ pending: [], approved: [], rejected: [] });
+  const [totaux, setTotaux] = useState({ pending: 0, approved: 0, rejected: 0 });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null);
-  const [period, setPeriod] = useState('7');
+  const [onglet, setOnglet] = useState('pending');
+  const [type, setType] = useState('all');
+  const q = params.get('q') || '';
 
-  useEffect(() => {
-    Promise.all([
-      adminAPI.getStats(),
-      adminAPI.getProperties({ status: 'pending', limit: 20 }),
-    ])
-      .then(([s, p]) => { setStats(s.data.stats); setQueue(p.data.properties || []); })
-      .catch(() => toast.error('Impossible de charger la file'))
+  const charger = useCallback(() => {
+    setLoading(true);
+    Promise.all(STATUTS.map(([s]) => adminAPI.getProperties({ status: s, limit: 100 })))
+      .then(res => {
+        const l = {}, t = {};
+        STATUTS.forEach(([s], i) => { l[s] = res[i].data.properties || []; t[s] = res[i].data.total ?? l[s].length; });
+        setListes(l); setTotaux(t);
+      })
+      .catch(() => toast.error('Impossible de charger les annonces'))
       .finally(() => setLoading(false));
   }, []);
+  useEffect(charger, [charger]);
 
-  const approve = async (id) => {
-    setBusy(id);
-    try {
-      await adminAPI.approveProperty(id);
-      setQueue(q => q.filter(p => p._id !== id));
-      setStats(s => s && { ...s, properties: { ...s.properties, pending: s.properties.pending - 1 } });
-      toast.success('Annonce validée');
-    } catch {
-      toast.error('Erreur lors de la validation');
-    } finally { setBusy(null); }
+  /* Une recherche depuis la barre du haut ouvre l'onglet qui contient des résultats */
+  useEffect(() => {
+    if (!q || loading) return;
+    const match = p => (p.title + ' ' + p.neighborhood + ' ' + p.city + ' ' + (p.address || '')).toLowerCase().includes(q.toLowerCase());
+    if (!listes[onglet].some(match)) {
+      const autre = STATUTS.find(([s]) => listes[s].some(match));
+      if (autre) setOnglet(autre[0]);
+    }
+  }, [q, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const visibles = useMemo(() => {
+    const term = q.toLowerCase();
+    return listes[onglet].filter(p =>
+      (type === 'all' || p.type === type) &&
+      (!term || (p.title + ' ' + p.neighborhood + ' ' + p.city + ' ' + (p.address || '')).toLowerCase().includes(term)));
+  }, [listes, onglet, type, q]);
+
+  /* Types présents dans l'onglet courant seulement */
+  const typesPresents = useMemo(() => {
+    const set = new Set(listes[onglet].map(p => p.type));
+    return PROPERTY_TYPES.filter(t => set.has(t.value));
+  }, [listes, onglet]);
+
+  const deplacer = (p, vers) => {
+    setListes(l => {
+      const n = { ...l };
+      for (const [s] of STATUTS) n[s] = n[s].filter(x => x._id !== p._id);
+      n[vers] = [{ ...p, status: vers }, ...n[vers]];
+      return n;
+    });
+    setTotaux(t => ({ ...t, [p.status]: Math.max(0, t[p.status] - 1), [vers]: t[vers] + 1 }));
   };
 
-  const reject = async (id) => {
-    const reason = window.prompt('Raison du refus (transmise au propriétaire) :');
+  const valider = async p => {
+    setBusy(p._id);
+    try { await adminAPI.approveProperty(p._id); deplacer(p, 'approved'); toast.success(`« ${p.title} » est en ligne`); }
+    catch { toast.error('Erreur lors de la validation'); }
+    finally { setBusy(null); }
+  };
+
+  const refuser = async p => {
+    const reason = window.prompt(p.status === 'approved'
+      ? 'Raison du retrait (transmise au propriétaire) :'
+      : 'Raison du refus (transmise au propriétaire) :');
     if (reason === null) return;
-    setBusy(id);
-    try {
-      await adminAPI.rejectProperty(id, { reason });
-      setQueue(q => q.filter(p => p._id !== id));
-      setStats(s => s && { ...s, properties: { ...s.properties, pending: s.properties.pending - 1 } });
-      toast.success('Annonce refusée');
-    } catch {
-      toast.error('Erreur lors du refus');
-    } finally { setBusy(null); }
+    setBusy(p._id);
+    try { await adminAPI.rejectProperty(p._id, { reason }); deplacer(p, 'rejected'); toast.success(p.status === 'approved' ? 'Annonce retirée du site' : 'Annonce refusée'); }
+    catch { toast.error('Erreur lors du refus'); }
+    finally { setBusy(null); }
   };
 
-  const avgPrice = stats?.properties?.approved ? null : null; // repère de prix non exposé par l'API
+  const propres = listes.pending.filter(p => alertesDe(p).length === 0);
+  const validerPropres = async () => {
+    if (!propres.length) return;
+    if (!window.confirm(`Publier ${propres.length} annonce${propres.length > 1 ? 's' : ''} sans aucune alerte ?`)) return;
+    setBusy('all');
+    let ok = 0;
+    for (const p of propres) {
+      try { await adminAPI.approveProperty(p._id); deplacer(p, 'approved'); ok++; } catch { /* on continue */ }
+    }
+    setBusy(null);
+    toast.success(`${ok} annonce${ok > 1 ? 's' : ''} publiée${ok > 1 ? 's' : ''}`);
+  };
 
   return (
-    <div className="px-6 sm:px-9 py-9">
-      <ConsoleHeader
-        eyebrow="Administration · Modération"
-        title="Valider les annonces"
-        actions={<PeriodSelect value={period} onChange={setPeriod} />}
-        stats={[
-          { label: 'En attente', value: stats ? stats.properties.pending : '—',
-            note: 'objectif : moins de 12 h' },
-          { label: 'Publiées', value: stats ? formatNumber(stats.properties.approved) : '—',
-            note: 'visibles sur le site' },
-          { label: 'Signalements', value: stats ? stats.reports.pending : '—',
-            note: 'en attente de traitement' },
-          { label: 'Comptes', value: stats ? formatNumber(stats.users.total) : '—',
-            note: `${stats?.users.owners ?? '—'} propriétaires` },
-        ]}
-      />
-
-      {/* ══ File d'attente ══ */}
-      <section className="card mt-6 overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-5 border-b border-cream-line">
-          <h2 className="font-display font-bold text-ink text-[17px]">
-            File d'attente{!loading && ` — ${queue.length} annonce${queue.length > 1 ? 's' : ''}`}
-          </h2>
-          <span className="font-mono text-2xs tracking-label uppercase text-clay-400">
-            Les plus anciennes d'abord
-          </span>
+    <>
+      <div className="ag-head">
+        <div>
+          <h1>Modération</h1>
+          <p>Chaque annonce déposée est vérifiée par l'équipe avant d'apparaître sur le site.</p>
         </div>
+        <div className="actions">
+          <button className="ag-btn ghost" onClick={charger} disabled={loading}><RotateCcw size={15} />Actualiser</button>
+          <button className="ag-btn dark" onClick={validerPropres} disabled={!propres.length || busy === 'all'}
+            title={propres.length ? '' : 'Aucune annonce en attente sans alerte'}>
+            <CheckCheck size={15} />Valider les annonces sans alerte{propres.length ? ` (${propres.length})` : ''}
+          </button>
+        </div>
+      </div>
 
-        {loading ? (
-          <div className="divide-y divide-cream-line">
-            {[...Array(4)].map((_, i) => (
-              <div key={i} className="flex items-center gap-5 px-6 py-5">
-                <div className="skeleton w-24 h-[68px] rounded-xl shrink-0" />
-                <div className="flex-1 space-y-2.5">
-                  <div className="skeleton h-5 w-2/5 rounded" />
-                  <div className="skeleton h-4 w-3/5 rounded" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : queue.length === 0 ? (
-          <div className="px-6 py-20 text-center">
-            <span className="w-14 h-14 rounded-full bg-leaf/12 text-leaf flex items-center justify-center mx-auto mb-5">
-              <Icon name="check" size={24} />
-            </span>
-            <h3 className="font-display font-bold text-ink text-lg">File vide</h3>
-            <p className="text-clay-500 mt-2">Toutes les annonces déposées ont été traitées.</p>
-          </div>
-        ) : (
-          <div className="divide-y divide-cream-line">
-            {queue.map(p => {
-              const flags = flagsFor(p, avgPrice);
-              const typeLabel = PROPERTY_TYPES.find(t => t.value === p.type)?.label || p.type;
-              return (
-                <div key={p._id} className="flex flex-col lg:flex-row lg:items-center gap-5 px-6 py-5">
-
-                  {/* Vignette */}
-                  <div className="w-24 h-[68px] rounded-xl overflow-hidden shrink-0 hatch"
-                    style={{ backgroundColor: TYPE_TINT[p.type] || '#4A4636' }}>
-                    {p.images?.length > 0 && (
-                      <img src={getMainImage(p)} alt="" loading="lazy"
-                        onError={e => { e.currentTarget.style.display = 'none'; }}
-                        className="w-full h-full object-cover" />
-                    )}
-                  </div>
-
-                  {/* Description */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h3 className="font-display font-bold text-ink text-[16.5px]">{p.title}</h3>
-                      {flags.map(f => (
-                        <span key={f} className="font-mono text-2xs tracking-label uppercase
-                                                 bg-gold/15 text-gold-deep px-2 py-1 rounded-md">
-                          {f}
-                        </span>
-                      ))}
-                    </div>
-
-                    <p className="text-clay-500 text-[13.5px] mt-1">
-                      {p.neighborhood}, {p.city} · {formatNumber(p.price)} FCFA/mois
-                      {p.bedrooms > 0 && ` · ${p.bedrooms} ch`} · {typeLabel}
-                    </p>
-
-                    <p className="font-mono text-2xs tracking-label uppercase text-clay-400 mt-2">
-                      {p.owner?.name || 'Propriétaire inconnu'} · {p.images?.length || 0} photo{(p.images?.length || 0) > 1 ? 's' : ''} · déposée {timeAgo(p.createdAt)}
-                    </p>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button onClick={() => approve(p._id)} disabled={busy === p._id}
-                      className="px-5 py-2.5 rounded-lg bg-leaf text-cream text-[13.5px] font-semibold
-                                 hover:bg-[#19582f] transition-colors disabled:opacity-50">
-                      Valider
-                    </button>
-                    <button onClick={() => reject(p._id)} disabled={busy === p._id}
-                      className="px-5 py-2.5 rounded-lg border border-terracotta/40 text-terracotta text-[13.5px]
-                                 font-semibold hover:bg-terracotta/[.06] transition-colors disabled:opacity-50">
-                      Refuser
-                    </button>
-                    <Link to={`/admin/logements/${p._id}?depuis=tableau`}
-                      className="px-5 py-2.5 rounded-lg border border-ink/15 text-ink text-[13.5px]
-                                 font-semibold hover:border-ink/40 transition-colors">
-                      Voir
-                    </Link>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+      <div className="ag-toolbar">
+        <label className="ag-search2">
+          <Search size={15} />
+          <input value={q} placeholder="Titre, quartier, ville ou adresse…" aria-label="Filtrer les annonces"
+            onChange={e => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })} />
+        </label>
+        <Seg label="Statut" value={onglet} onChange={v => { setOnglet(v); setType('all'); }}
+          options={STATUTS.map(([s, l]) => [s, l, totaux[s]])} />
+        {typesPresents.length > 1 && (
+          <Seg label="Type" value={type} onChange={setType}
+            options={[['all', 'Tous'], ...typesPresents.map(t => [t.value, t.label])]} />
         )}
-      </section>
-    </div>
+      </div>
+
+      {loading ? (
+        <div className="ag-grid ag-listings">
+          {[...Array(4)].map((_, i) => <div key={i} className="ag-glass" style={{ height: 380, opacity: .6 }} />)}
+        </div>
+      ) : visibles.length === 0 ? (
+        <div className="ag-glass ag-empty">
+          {q || type !== 'all'
+            ? 'Aucune annonce ne correspond à ce filtre.'
+            : onglet === 'pending' ? 'File vide : toutes les annonces déposées ont été traitées.' : `Aucune annonce ${LIBELLE[onglet].toLowerCase()}.`}
+        </div>
+      ) : (
+        <div className="ag-grid ag-listings">
+          {visibles.map((p, i) => {
+            const alertes = alertesDe(p);
+            const typeLabel = PROPERTY_TYPES.find(t => t.value === p.type)?.label || p.type;
+            const nb = p.images?.length || 0;
+            return (
+              <article key={p._id} className="ag-glass ag-listing" style={{ animationDelay: `${Math.min(i, 12) * 50}ms` }}>
+                <div className="ag-photo">
+                  {nb > 0 && <img src={getMainImage(p)} alt="" loading="lazy" onError={e => { e.currentTarget.remove(); }} />}
+                  <span className={`ag-tag st ${p.status}`}>{LIBELLE[p.status]}</span>
+                  <span className="ag-tag cnt"><ImageIcon size={11} /> {nb}</span>
+                  <span className="ag-tag kind">{typeLabel}</span>
+                </div>
+                <div className="body">
+                  <div className="ag-price">{formatNumber(p.price)} FCFA<span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ag-muted)' }}>/mois</span></div>
+                  <div className="ag-ttl">{p.title}</div>
+                  <div className="ag-addr"><MapPin size={12} />{[p.neighborhood, p.city].filter(Boolean).join(', ')}</div>
+                  <div className="ag-agent">
+                    <span className="ag-ini" style={{ background: teinte(p.owner?.name) }}>{initiales(p.owner?.name)}</span>
+                    <div><b>{p.owner?.name || 'Propriétaire inconnu'}</b><small>déposée {timeAgo(p.createdAt)}</small></div>
+                  </div>
+                  <div className="ag-flags">
+                    {alertes.length
+                      ? alertes.map(a => <span key={a.t} className={`ag-flag ${a.grave ? 'bad' : ''}`}>⚠ {a.t}</span>)
+                      : <span className="ag-flag ok">✓ Aucune alerte</span>}
+                  </div>
+                  <div className="acts">
+                    {p.status === 'pending' && <>
+                      <button className="ag-btn ghost" onClick={() => refuser(p)} disabled={!!busy}><X size={15} />Refuser</button>
+                      <button className="ag-btn dark" onClick={() => valider(p)} disabled={!!busy}><Check size={15} />Valider</button>
+                    </>}
+                    {p.status === 'approved' && <>
+                      <button className="ag-btn ghost" onClick={() => refuser(p)} disabled={!!busy}><X size={15} />Retirer</button>
+                      <Link className="ag-btn dark" to={`/admin/logements/${p._id}?depuis=tableau`}><Eye size={15} />Ouvrir</Link>
+                    </>}
+                    {p.status === 'rejected' && <>
+                      <Link className="ag-btn ghost" to={`/admin/logements/${p._id}?depuis=tableau`}><Eye size={15} />Ouvrir</Link>
+                      <button className="ag-btn dark" onClick={() => valider(p)} disabled={!!busy}><Check size={15} />Publier</button>
+                    </>}
+                  </div>
+                  {p.status === 'pending' && (
+                    <Link to={`/admin/logements/${p._id}?depuis=tableau`} className="ag-sub"
+                      style={{ textAlign: 'center', marginTop: 8, textDecoration: 'underline' }}>
+                      Voir la fiche complète
+                    </Link>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }

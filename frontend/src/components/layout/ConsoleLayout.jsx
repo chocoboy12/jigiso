@@ -5,6 +5,7 @@ import { adminAPI, rentalAPI, verificationAPI } from '../../services/api';
 import Icon from '../common/Icon';
 import toast from 'react-hot-toast';
 import { resolveImageUrl } from '../../utils/helpers';
+import AdminShell from '../admin/AdminShell';
 
 /**
  * Coque des espaces de travail (propriétaire et administration) :
@@ -40,7 +41,13 @@ const SPACE_LABEL = { owner: 'Espace propriétaire', admin: 'Administration' };
 /* Le logo ramène à l'accueil de l'espace, pas au site public */
 const SPACE_HOME = { owner: '/proprietaire/tableau-de-bord', admin: '/admin' };
 
+/* L'administration a son propre habillage (« verre ») ; l'espace
+   propriétaire garde la coque ci-dessous. */
 export default function ConsoleLayout({ space = 'owner' }) {
+  return space === 'admin' ? <AdminShell /> : <Console space={space} />;
+}
+
+function Console({ space }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [counts, setCounts] = useState({});

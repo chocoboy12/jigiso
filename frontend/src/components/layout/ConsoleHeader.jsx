@@ -10,8 +10,8 @@ export function ConsoleHeader({ eyebrow, title, actions, stats }) {
     <>
       <div className="flex flex-wrap items-end justify-between gap-5">
         <div>
-          <p className="eyebrow">{eyebrow}</p>
-          <h1 className="font-display font-extrabold text-ink text-[38px] leading-[1.05] tracking-tight mt-2.5">
+          <p className="eyebrow console-eyebrow">{eyebrow}</p>
+          <h1 className="console-title font-display font-extrabold text-ink text-[38px] leading-[1.05] tracking-tight mt-2.5">
             {title}
           </h1>
         </div>
@@ -21,7 +21,7 @@ export function ConsoleHeader({ eyebrow, title, actions, stats }) {
       {stats?.length > 0 && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
           {stats.map(s => (
-            <div key={s.label} className="bg-cream-card border border-cream-line rounded-card px-5 py-4">
+            <div key={s.label} className="console-stat bg-cream-card border border-cream-line rounded-card px-5 py-4">
               <p className="font-mono text-2xs tracking-label uppercase text-clay-400">{s.label}</p>
               <p className="font-display font-extrabold text-ink text-[28px] tracking-tight mt-1.5 leading-none">
                 {s.value}
