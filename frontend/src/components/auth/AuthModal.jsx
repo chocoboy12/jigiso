@@ -1,27 +1,31 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Eye, EyeOff, X } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { dashboardPath } from '../../utils/helpers';
 import { useAuth } from '../../context/AuthContext';
 import { useAuthModal } from '../../context/AuthModalContext';
-import Icon from '../common/Icon';
-import Logo from '../common/Logo';
 import { useT } from '../../context/LanguageContext';
 import toast from 'react-hot-toast';
+import './auth-neu.css';
 
-/* Arguments de vente, différents selon l'onglet */
-const PERKS = {
-  login: [
-    'Retrouvez vos favoris et vos alertes',
-    'Messagerie directe avec les propriétaires',
-    'Historique de vos demandes de location',
-  ],
-  register: [
-    "Publiez jusqu'à 10 photos par annonce",
-    'Suivez vos demandes et vos statistiques',
-    'Gratuit, sans commission sur le loyer',
-  ],
-};
+/**
+ * Fenêtre de connexion et d'inscription, style « relief doux » aux couleurs
+ * JIGISO.
+ *
+ * Le cadenas s'ouvre quand le formulaire est complet, puis laisse place à
+ * une coche quand le serveur accepte. Le bouton « timide » s'écarte de la
+ * souris tant qu'il manque quelque chose — à la souris seulement : au
+ * clavier et au doigt, il reste en place et le message dit ce qui manque.
+ */
+const EMAIL_OK = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+/* Le bouton ne fuit que sur un appareil à souris, et jamais si l'utilisateur
+   a demandé moins d'animations. */
+const peutFuir = () =>
+  typeof window !== 'undefined' &&
+  window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+  !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function AuthModal() {
   const { open, tab, role: initialRole, onSuccess, closeAuth, setTab } = useAuthModal();
@@ -30,31 +34,34 @@ export default function AuthModal() {
   const t = useT();
 
   const [loading, setLoading] = useState(false);
+  const [verified, setVerified] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [msg, setMsg] = useState({ text: '', kind: '' });
+  const [side, setSide] = useState(0);
   const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', role: 'tenant' });
   const firstFieldRef = useRef(null);
   const dialogRef = useRef(null);
+  const zoneRef = useRef(null);
+  const btnRef = useRef(null);
 
   const isRegister = tab === 'register';
 
-  /* À l'ouverture : rôle demandé, champs vidés, focus sur le premier champ */
+  /* À l'ouverture : rôle demandé, mot de passe vidé, focus sur le premier champ */
   useEffect(() => {
     if (!open) return;
     setForm(f => ({ ...f, role: initialRole || 'tenant', password: '' }));
-    const t = setTimeout(() => firstFieldRef.current?.focus(), 80);
-    return () => clearTimeout(t);
+    setVerified(false); setMsg({ text: '', kind: '' }); setSide(0);
+    const id = setTimeout(() => firstFieldRef.current?.focus(), 80);
+    return () => clearTimeout(id);
   }, [open, tab, initialRole]);
 
-  /* Fermeture au clavier + blocage du défilement de la page */
+  /* Échap ferme, Tab reste dans la fenêtre, la page derrière ne défile plus */
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => {
       if (e.key === 'Escape') closeAuth();
       if (e.key !== 'Tab') return;
-      // Piège de focus : on garde la tabulation à l'intérieur de la fenêtre
-      const focusables = dialogRef.current?.querySelectorAll(
-        'button, input, select, textarea, a[href]'
-      );
+      const focusables = dialogRef.current?.querySelectorAll('button, input, select, textarea, a[href]');
       if (!focusables?.length) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
@@ -69,21 +76,33 @@ export default function AuthModal() {
 
   if (!open) return null;
 
-  const set = (k) => (e) => setForm(p => ({ ...p, [k]: e.target.value }));
+  /* Ce qui manque encore, dans l'ordre du formulaire */
+  const manque = () => {
+    if (isRegister && !form.name.trim()) return t('Indiquez votre nom complet');
+    if (isRegister && !form.phone.trim()) return t('Indiquez votre téléphone');
+    if (!EMAIL_OK(form.email)) return t('Indiquez un email valide');
+    if (!form.password) return t('Indiquez votre mot de passe');
+    if (isRegister && form.password.length < 6) return t('Le mot de passe doit faire au moins 6 caractères');
+    return null;
+  };
+  const valide = manque() === null;
+
+  const set = (k) => (e) => {
+    setForm(p => ({ ...p, [k]: e.target.value }));
+    if (msg.kind === 'err') setMsg({ text: '', kind: '' });
+  };
+
+  const fuir = () => {
+    if (valide || !peutFuir() || !zoneRef.current || !btnRef.current) return;
+    const max = zoneRef.current.clientWidth - btnRef.current.offsetWidth;
+    setSide(s => (s === 0 ? max : 0));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (loading) return;
-
-    if (isRegister && (!form.name || !form.phone)) {
-      return toast.error(t('Nom et téléphone sont obligatoires'));
-    }
-    if (!form.email || !form.password) {
-      return toast.error(t('Email et mot de passe sont obligatoires'));
-    }
-    if (isRegister && form.password.length < 6) {
-      return toast.error(t('Le mot de passe doit faire au moins 6 caractères'));
-    }
+    if (loading || verified) return;
+    const probleme = manque();
+    if (probleme) { setMsg({ text: probleme, kind: 'err' }); return; }
 
     setLoading(true);
     try {
@@ -94,159 +113,134 @@ export default function AuthModal() {
           })
         : await authAPI.login({ email: form.email, password: form.password });
 
-      login(data.token, data.user);
-      toast.success(isRegister
-        ? t('Bienvenue, {prenom} !', { prenom: data.user.name.split(' ')[0] })
-        : t('Content de vous revoir !'));
-      closeAuth();
-      onSuccess?.(data.user);
-      // Chacun repart vers son espace : locataire, propriétaire ou admin.
-      navigate(dashboardPath(data.user));
+      setVerified(true);
+      setMsg({ text: t(isRegister ? '✓ Compte créé' : '✓ Accès vérifié'), kind: 'ok' });
+      // Le temps de voir la coche, puis chacun repart vers son espace.
+      setTimeout(() => {
+        login(data.token, data.user);
+        toast.success(isRegister
+          ? t('Bienvenue, {prenom} !', { prenom: data.user.name.split(' ')[0] })
+          : t('Content de vous revoir !'));
+        closeAuth();
+        onSuccess?.(data.user);
+        navigate(dashboardPath(data.user));
+      }, 900);
     } catch (err) {
-      toast.error(err.response?.data?.message || t('Identifiants incorrects'));
+      setMsg({ text: err.response?.data?.message || t('Identifiants incorrects'), kind: 'err' });
+      setForm(p => ({ ...p, password: '' }));
     } finally {
       setLoading(false);
     }
   };
 
-  const tabClass = (t) =>
-    `px-5 py-2 rounded-pill text-[14px] font-semibold transition-all ${
-      tab === t ? 'bg-ink text-cream' : 'text-clay-500 hover:text-ink'
-    }`;
-
-  const roleClass = (r) =>
-    `flex-1 py-2.5 rounded-pill text-[14px] font-semibold border transition-all ${
-      form.role === r ? 'bg-ink text-cream border-ink' : 'border-ink/20 text-clay-500 hover:border-ink/50'
-    }`;
+  const libelleBouton = verified
+    ? t(isRegister ? 'Compte créé' : 'Connecté')
+    : loading
+      ? t('Vérification…')
+      : t(isRegister ? 'Créer mon compte' : 'Se connecter');
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-ink/60 backdrop-blur-sm"
-      onClick={closeAuth}
-      role="presentation"
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-ink/60 backdrop-blur-sm"
+      onClick={closeAuth} role="presentation">
+      <div ref={dialogRef} role="dialog" aria-modal="true"
         aria-label={t(isRegister ? 'Créer un compte' : 'Se connecter')}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[940px] max-h-[92vh] overflow-hidden rounded-panel shadow-dark
-                   bg-cream grid grid-cols-1 md:grid-cols-2 animate-fade-in-up"
-      >
-        {/* ══ Panneau de gauche ══ */}
-        <div className="relative hidden md:flex flex-col justify-between bg-ink p-9 overflow-hidden">
-          <div className="absolute inset-0 hatch-on-dark" />
-          <div className="relative">
-            <Logo size={40} onDark showTagline={false} />
-            <p className="text-clay-300 text-[14px] leading-relaxed mt-3 max-w-[34ch]">
-              {t('Un seul compte pour chercher un logement, publier vos biens et suivre vos demandes.')}
-            </p>
+        className={`neu animate-fade-in-up ${verified ? 'verified' : ''}`}>
+
+        <button type="button" className="neu-close" onClick={closeAuth} aria-label={t('Fermer')}>
+          <X size={17} />
+        </button>
+
+        {/* ══ Cadenas ══ */}
+        <section className="neu-visual" aria-hidden="true">
+          <div className="neu-brand"><img src="/logo-mark.png" alt="" />JIGISO</div>
+          <span className="neu-ring r1" /><span className="neu-ring r2" /><span className="neu-ring r3" />
+          <div className={`neu-lock ${valide ? 'ready open' : ''}`}>
+            <div className="neu-shackle" />
+            <div className="neu-body"><div className="neu-keyhole" /><span className="neu-led" /></div>
+          </div>
+          <div className="neu-badge"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></div>
+          <div className="neu-visual-footer">
+            <span className="label">{t('ACCÈS SÉCURISÉ')}</span>
+            <span className="neu-status"><i />{t('Connexion protégée')}</span>
+          </div>
+        </section>
+
+        {/* ══ Formulaire ══ */}
+        <section>
+          <div className="neu-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={!isRegister} className={!isRegister ? 'on' : ''} onClick={() => setTab('login')}>{t('Connexion')}</button>
+            <button type="button" role="tab" aria-selected={isRegister} className={isRegister ? 'on' : ''} onClick={() => setTab('register')}>{t('Inscription')}</button>
           </div>
 
-          <ul className="relative space-y-3 mt-10">
-            {PERKS[isRegister ? 'register' : 'login'].map(perk => (
-              <li key={perk} className="flex items-start gap-3 text-clay-300 text-[13.5px]">
-                <span className="text-gold mt-[3px] text-[9px]">◆</span>
-                {t(perk)}
-              </li>
-            ))}
-          </ul>
-        </div>
+          <p className="neu-eyebrow">{t(isRegister ? 'Nouveau compte' : 'Authentification')}</p>
+          <h1>{t(isRegister ? 'Bienvenue chez JIGISO' : 'Content de vous revoir')}</h1>
+          <p className="neu-lead">
+            {t(isRegister
+              ? 'Un seul compte pour chercher un logement, publier vos biens et suivre vos demandes.'
+              : 'Retrouvez vos favoris, vos messages et vos demandes de location.')}
+          </p>
 
-        {/* ══ Panneau de droite ══ */}
-        <div className="relative p-7 sm:p-9 overflow-y-auto">
-          <div className="flex items-center justify-between gap-4">
-            <div className="inline-flex items-center gap-1 p-1 rounded-pill bg-ink/[.06]">
-              <button type="button" onClick={() => setTab('login')} className={tabClass('login')}>{t('Connexion')}</button>
-              <button type="button" onClick={() => setTab('register')} className={tabClass('register')}>{t('Inscription')}</button>
-            </div>
-            <button type="button" onClick={closeAuth} aria-label={t('Fermer')}
-              className="p-2 -mr-1 text-clay-400 hover:text-ink transition-colors">
-              <Icon name="cross-small" size={16} />
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4 mt-7">
-
+          <form onSubmit={handleSubmit} className="neu-form" noValidate>
             {isRegister && (
               <>
-                <div>
-                  <label className="label">{t('Je suis')}</label>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => setForm(p => ({ ...p, role: 'tenant' }))} className={roleClass('tenant')}>
-                      {t('Locataire')}
-                    </button>
-                    <button type="button" onClick={() => setForm(p => ({ ...p, role: 'owner' }))} className={roleClass('owner')}>
-                      {t('Propriétaire')}
-                    </button>
-                  </div>
+                <div className="neu-roles" role="group" aria-label={t('Je suis')}>
+                  <button type="button" aria-pressed={form.role === 'tenant'} className={form.role === 'tenant' ? 'on' : ''}
+                    onClick={() => setForm(p => ({ ...p, role: 'tenant' }))}>{t('Locataire')}</button>
+                  <button type="button" aria-pressed={form.role === 'owner'} className={form.role === 'owner' ? 'on' : ''}
+                    onClick={() => setForm(p => ({ ...p, role: 'owner' }))}>{t('Propriétaire')}</button>
                 </div>
-
-                <div>
-                  <label className="label" htmlFor="auth-name">{t('Nom complet')}</label>
-                  <input id="auth-name" ref={firstFieldRef} className="input-field" placeholder="Awa Traoré"
-                    autoComplete="name" value={form.name} onChange={set('name')} required />
-                </div>
-
-                <div>
-                  <label className="label" htmlFor="auth-phone">{t('Téléphone')}</label>
-                  <input id="auth-phone" type="tel" className="input-field" placeholder="+223 70 00 00 00"
-                    autoComplete="tel" value={form.phone} onChange={set('phone')} required />
-                </div>
+                <input ref={firstFieldRef} className="neu-field" placeholder={t('Nom complet')} aria-label={t('Nom complet')}
+                  autoComplete="name" value={form.name} onChange={set('name')} />
+                <input type="tel" className="neu-field" placeholder="+223 70 00 00 00" aria-label={t('Téléphone')}
+                  autoComplete="tel" value={form.phone} onChange={set('phone')} />
               </>
             )}
 
-            <div>
-              <label className="label" htmlFor="auth-email">{t('Email')}</label>
-              <input id="auth-email" type="email" className="input-field" placeholder="vous@email.com"
-                autoComplete="email" ref={isRegister ? undefined : firstFieldRef}
-                value={form.email} onChange={set('email')} required />
+            <input type="email" className="neu-field" placeholder="vous@email.com" aria-label={t('Email')}
+              autoComplete="email" ref={isRegister ? undefined : firstFieldRef}
+              value={form.email} onChange={set('email')} />
+
+            <div className="neu-pass">
+              <input type={showPassword ? 'text' : 'password'} className="neu-field" placeholder={t('Mot de passe')}
+                aria-label={t('Mot de passe')} autoComplete={isRegister ? 'new-password' : 'current-password'}
+                value={form.password} onChange={set('password')} />
+              <button type="button" className="neu-eye" onClick={() => setShowPassword(s => !s)}
+                aria-label={t(showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe')}>
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
+            {isRegister && <p className="neu-hint">{t('6 caractères minimum')}</p>}
+
+            <div className="neu-btn-zone" ref={zoneRef}>
+              <button ref={btnRef} type="submit" disabled={loading}
+                className={`neu-btn ${valide ? 'ready' : 'shy'}`}
+                style={{ transform: `translateX(${valide ? 0 : side}px)` }}
+                onMouseEnter={fuir}>
+                {libelleBouton}
+              </button>
             </div>
 
-            <div>
-              <label className="label" htmlFor="auth-password">{t('Mot de passe')}</label>
-              <div className="relative">
-                <input id="auth-password" type={showPassword ? 'text' : 'password'}
-                  className="input-field pr-11" placeholder="••••••••"
-                  autoComplete={isRegister ? 'new-password' : 'current-password'}
-                  value={form.password} onChange={set('password')} required
-                  minLength={isRegister ? 6 : undefined} />
-                <button type="button" onClick={() => setShowPassword(s => !s)}
-                  aria-label={t(showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-clay-400 hover:text-ink transition-colors">
-                  <Icon name={showPassword ? 'eye-crossed' : 'eye'} size={15} />
+            <div className="neu-row">
+              <span className={`neu-msg ${msg.kind}`} role="status" aria-live="polite">
+                {msg.text || t('Mot de passe jamais stocké en clair')}
+              </span>
+              {!isRegister && (
+                <button type="button"
+                  onClick={() => toast(t('Écrivez à goitaaboubacar6@gmail.com pour réinitialiser votre mot de passe.'))}>
+                  {t('Mot de passe oublié ?')}
                 </button>
-              </div>
-              {isRegister && (
-                <p className="font-mono text-2xs text-clay-300 mt-2">{t('6 caractères minimum')}</p>
               )}
             </div>
 
-            <button type="submit" disabled={loading} className="btn-primary w-full py-3.5 mt-2">
-              {loading ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-cream border-t-transparent rounded-full animate-spin" />
-                  {t(isRegister ? 'Création…' : 'Connexion…')}
-                </>
-              ) : (
-                t(isRegister ? 'Créer mon compte' : 'Se connecter')
-              )}
-            </button>
-
-            <div className="flex items-center justify-between gap-4 pt-1">
-              <button type="button"
-                onClick={() => toast(t('Écrivez à goitaaboubacar6@gmail.com pour réinitialiser votre mot de passe.'))}
-                className="text-[13px] text-clay-500 hover:text-ink transition-colors">
-                {t('Mot de passe oublié ?')}
+            <p className="neu-switch">
+              {t(isRegister ? 'Déjà inscrit ?' : 'Pas encore de compte ?')}{' '}
+              <button type="button" onClick={() => setTab(isRegister ? 'login' : 'register')}>
+                {t(isRegister ? 'Se connecter' : 'Créer un compte')}
               </button>
-              <button type="button" onClick={() => setTab(isRegister ? 'login' : 'register')}
-                className="text-[13px] font-semibold text-gold-deep hover:text-ink transition-colors">
-                {t(isRegister ? "J'ai déjà un compte" : 'Créer un compte')}
-              </button>
-            </div>
+            </p>
           </form>
-        </div>
+        </section>
       </div>
     </div>
   );
