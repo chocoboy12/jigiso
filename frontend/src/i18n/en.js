@@ -326,6 +326,8 @@ export const EN = {
   'Cet email ne semble pas valide': "This email doesn't look valid",
   'Indiquez votre numéro ou votre email': 'Enter your number or email',
   "Gratuit. Votre numéro de téléphone suffit, pas besoin d'email.": 'Free. Your phone number is enough, no email needed.',
+  'Visites du site': 'Site visits',
+  'Vues des annonces': 'Listing views',
   'Règles du mot de passe': 'Password rules',
   '10 caractères minimum': '10 characters minimum',
   'Une majuscule': 'An uppercase letter',

@@ -2,13 +2,15 @@ import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Home, FileCheck2, FilePlus2, UserPlus, Building2, Users, Eye, ShieldCheck,
-  Star, MessageSquare, Flag, KeyRound, ChevronDown, ChevronUp,
+  Star, MessageSquare, Flag, KeyRound, ChevronDown, ChevronUp, Globe,
 } from 'lucide-react';
 import { Stat, Seg, Bars, Donut } from '../../components/admin/Glass';
 import { libelleSemaine } from '../../components/charts/theme';
 import { useAuth } from '../../context/AuthContext';
 import { adminAPI } from '../../services/api';
 import { formatNumber, PROPERTY_TYPES } from '../../utils/helpers';
+
+const UNITES = { visites: 'visite(s) du site', annonces: 'annonce(s) déposée(s)', comptes: 'compte(s) créé(s)' };
 
 /**
  * Tableau de bord de l'administration.
@@ -29,7 +31,7 @@ export default function AdminAnalyticsPage() {
   const [d, setD] = useState(null);
   const [signalements, setSignalements] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [serie, setSerie] = useState('annonces');
+  const [serie, setSerie] = useState('visites');
   const [semaines, setSemaines] = useState(12);
   const [tableau, setTableau] = useState(false);
 
@@ -48,7 +50,7 @@ export default function AdminAnalyticsPage() {
     return d.activite.slice(-semaines).map(s => ({
       x: libelleSemaine(s.semaine),
       v: s[serie],
-      tip: `Semaine du ${libelleSemaine(s.semaine)} : ${s[serie]} ${serie === 'annonces' ? 'annonce(s) déposée(s)' : 'compte(s) créé(s)'}`,
+      tip: `Semaine du ${libelleSemaine(s.semaine)} : ${s[serie]} ${UNITES[serie]}`,
     }));
   }, [d, serie, semaines]);
 
@@ -114,12 +116,12 @@ export default function AdminAnalyticsPage() {
             <div>
               <h3>Activité par semaine</h3>
               <div className="ag-sub">
-                {totalBarres} {serie === 'annonces' ? 'annonce(s) déposée(s)' : 'compte(s) créé(s)'} sur les {semaines} dernières semaines
+                {totalBarres} {UNITES[serie]} sur les {semaines} dernières semaines
               </div>
             </div>
             <div className="right">
               <Seg label="Série" value={serie} onChange={setSerie}
-                options={[['annonces', 'Annonces'], ['comptes', 'Comptes']]} />
+                options={[['visites', 'Visites'], ['annonces', 'Annonces'], ['comptes', 'Comptes']]} />
               <Seg label="Période" value={semaines} onChange={setSemaines}
                 options={[[4, '4 sem.'], [8, '8 sem.'], [12, '12 sem.']]} />
             </div>
@@ -148,7 +150,9 @@ export default function AdminAnalyticsPage() {
           hint={`${avant.comptes} la semaine dernière`} chip={evolution(cette.comptes, avant.comptes)} />
         <Stat icon={Building2} value={k.proprietaires} label="Propriétaires" hint="comptes propriétaires" />
         <Stat icon={Users} value={k.locataires} label="Locataires" hint="comptes locataires" />
-        <Stat icon={Eye} value={k.vues} label="Vues cumulées" hint="toutes annonces confondues" />
+        <Stat icon={Globe} value={k.visitesSite ?? 0} label="Visites du site"
+          hint={`${k.visitesAujourdhui ?? 0} aujourd'hui · chaque visite compte`} />
+        <Stat icon={Eye} value={k.vues} label="Vues des annonces" hint="toutes annonces confondues" />
         <Stat icon={KeyRound} value={k.loues} label="Logements loués" hint="marqués loués par leur propriétaire" />
         <Stat icon={ShieldCheck} value={k.kycEnAttente} label="Identités à vérifier" hint={k.kycEnAttente ? 'dossiers en attente' : 'aucun en attente'} />
         <Stat icon={Flag} value={signalements} label="Signalements ouverts" hint={signalements ? 'à examiner' : 'aucun en attente'} />

@@ -175,6 +175,7 @@ exports.getStats = async (req, res) => {
     for (const r of parNote) if (repartition[r._id] !== undefined) repartition[r._id] = r.n;
 
     const g = global[0] || {};
+    const totalVisits = await require('../models/SiteVisit').total();
     res.json({
       success: true,
       stats: {
@@ -183,6 +184,7 @@ exports.getStats = async (req, res) => {
         maxPrice: g.maxPrice || null,
         avgPrice: g.avgPrice ? Math.round(g.avgPrice) : null,
         totalViews: g.totalViews || 0,
+        totalVisits,
         furnished: g.furnished || 0,
         owners,
         newThisWeek: recent,

@@ -9,6 +9,7 @@ import AuthModal from './components/auth/AuthModal';
 import MainLayout from './components/layout/MainLayout';
 import HomePage from './pages/HomePage';
 import AuthRedirect from './pages/AuthRedirect';
+import { compterVisite } from './services/api';
 
 /* ── Chargement à la demande ───────────────────────────────────
    Seul l'accueil part avec le site. Chaque autre page (admin, carte,
@@ -195,8 +196,21 @@ const usePrechargement = () => {
   }, []);
 };
 
+/* Chaque ouverture du site compte une visite, même si la personne revient.
+   Le drapeau évite le double envoi du mode développement de React ; les
+   navigateurs pilotés par un programme (tests, robots) ne comptent pas. */
+let visiteComptee = false;
+const useVisite = () => {
+  useEffect(() => {
+    if (visiteComptee || navigator.webdriver) return;
+    visiteComptee = true;
+    compterVisite();
+  }, []);
+};
+
 export default function App() {
   usePrechargement();
+  useVisite();
   return (
     <LanguageProvider>
       <AuthProvider>

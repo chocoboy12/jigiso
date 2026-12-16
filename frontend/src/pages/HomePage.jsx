@@ -935,7 +935,8 @@ export default function HomePage() {
                   [t('Annonces publiées'), stats?.total],
                   [t('Villes couvertes'), stats?.citiesCovered],
                   [t('Propriétaires inscrits'), stats?.owners],
-                  [t('Vues cumulées'), stats?.totalViews],
+                  [t('Visites du site'), stats?.totalVisits],
+                  [t('Vues des annonces'), stats?.totalViews],
                 ].map(([label, value]) => (
                   <div key={label} className="flex items-center justify-between py-3.5">
                     <span className="text-[14px] text-clay-500">{label}</span>

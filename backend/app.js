@@ -249,6 +249,19 @@ app.use('/uploads', (req, res, next) => {
   },
 }));
 
+/* ── Visites du site ─────────────────────────────────────────
+   Le site appelle cette adresse une fois à chaque ouverture : chaque visite
+   compte, même quand la même personne revient. Les robots (moteurs de
+   recherche, aperçus de liens) ne sont pas comptés. Rien de personnel n'est
+   enregistré : seulement un total par jour (models/SiteVisit). */
+const ROBOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|headless|lighthouse|curl|wget|python|axios|node-fetch/i;
+// On attend l'écriture avant de répondre : sur Vercel, le serveur peut être
+// mis en pause dès la réponse envoyée, et la visite serait perdue.
+app.post('/api/visites', async (req, res) => {
+  if (!ROBOT.test(req.get('user-agent') || '')) await require('./models/SiteVisit').compter();
+  res.status(204).end();
+});
+
 app.use('/api/auth',            require('./routes/auth.routes'));
 app.use('/api/verification',    require('./routes/verification.routes'));
 app.use('/api/properties',      require('./routes/property.routes'));

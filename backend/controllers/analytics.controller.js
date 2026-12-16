@@ -2,6 +2,7 @@ const Property = require('../models/Property');
 const User = require('../models/User');
 const Review = require('../models/Review');
 const Feedback = require('../models/Feedback');
+const SiteVisit = require('../models/SiteVisit');
 
 /**
  * GET /api/admin/analytics — chiffres du tableau de bord d'administration.
@@ -27,7 +28,7 @@ const grille = () => {
   for (let i = SEMAINES - 1; i >= 0; i--) {
     const d = new Date(debut);
     d.setDate(d.getDate() - i * 7);
-    out.push({ semaine: d.toISOString().slice(0, 10), annonces: 0, comptes: 0 });
+    out.push({ semaine: d.toISOString().slice(0, 10), annonces: 0, comptes: 0, visites: 0 });
   }
   return out;
 };
@@ -48,6 +49,7 @@ exports.getAnalytics = async (req, res) => {
       total, enAttente, refusees, loues, proprietaires, locataires,
       vues, parVille, parType, annoncesRecentes, comptesRecents,
       avis, retours, kycEnAttente,
+      visitesTotal, visitesJours,
     ] = await Promise.all([
       Property.countDocuments(publie),
       Property.countDocuments({ status: 'pending' }),
@@ -71,12 +73,19 @@ exports.getAnalytics = async (req, res) => {
       Review.aggregate([{ $group: { _id: null, n: { $sum: 1 }, moy: { $avg: '$rating' } } }]),
       Feedback.aggregate([{ $group: { _id: null, n: { $sum: 1 }, moy: { $avg: '$rating' } } }]),
       User.countDocuments({ 'ownerVerification.status': 'pending' }),
+      SiteVisit.total(),
+      SiteVisit.find({ jour: { $gte: depuis.toISOString().slice(0, 10) } }).lean(),
     ]);
 
     const serie = grille();
     const index = Object.fromEntries(serie.map(s => [s.semaine, s]));
     parSemaine(annoncesRecentes, index, 'annonces');
     parSemaine(comptesRecents, index, 'comptes');
+    for (const j of visitesJours) {
+      const cle = lundi(new Date(`${j.jour}T12:00:00Z`)).toISOString().slice(0, 10);
+      if (index[cle]) index[cle].visites += j.visites;
+    }
+    const aujourdhui = new Date().toISOString().slice(0, 10);
 
     res.json({
       success: true,
@@ -89,6 +98,8 @@ exports.getAnalytics = async (req, res) => {
         proprietaires,
         locataires,
         vues: vues[0]?.v || 0,
+        visitesSite: visitesTotal,
+        visitesAujourdhui: visitesJours.find(j => j.jour === aujourdhui)?.visites || 0,
         kycEnAttente,
         avis: avis[0]?.n || 0,
         noteMoyenne: avis[0] ? Math.round(avis[0].moy * 10) / 10 : null,

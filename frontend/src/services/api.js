@@ -51,6 +51,9 @@ API.interceptors.response.use(
 );
 
 // ─── Auth ───────────────────────────────────────────────
+/* Une visite du site, envoyée une fois à chaque ouverture (voir App.jsx). */
+export const compterVisite = () => API.post('/visites').catch(() => {});
+
 export const authAPI = {
   register: (data) => API.post('/auth/register', data),
   login:    (data) => API.post('/auth/login', data),
