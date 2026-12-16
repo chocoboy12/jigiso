@@ -6,6 +6,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { FeedbackProvider } from './context/FeedbackContext';
 import SplashScreen from './components/common/SplashScreen';
 import AuthModal from './components/auth/AuthModal';
+import MessagesFormulaire from './components/common/MessagesFormulaire';
 import MainLayout from './components/layout/MainLayout';
 import HomePage from './pages/HomePage';
 import AuthRedirect from './pages/AuthRedirect';
@@ -57,6 +58,7 @@ const AlertsPage = page(() => import('./pages/AlertsPage'));
 const ContactPage = page(() => import('./pages/ContactPage'));
 const PhotoCreditsPage = page(() => import('./pages/PhotoCreditsPage'));
 const DeveloperPage = page(() => import('./pages/DeveloperPage'));
+const LegalPage = page(() => import('./pages/LegalPage'));
 const AddPropertyPage = page(() => import('./pages/AddPropertyPage'));
 const EditPropertyPage = page(() => import('./pages/EditPropertyPage'));
 const MyPropertiesPage = page(() => import('./pages/MyPropertiesPage'));
@@ -149,6 +151,10 @@ function AppRoutes() {
         <Route path="contact" element={<ContactPage />} />
         <Route path="credits-photos" element={<PhotoCreditsPage />} />
         <Route path="developpeur" element={<DeveloperPage />} />
+        <Route path="mentions-legales" element={<LegalPage page="mentions-legales" />} />
+        <Route path="cgu" element={<LegalPage page="cgu" />} />
+        <Route path="confidentialite" element={<LegalPage page="confidentialite" />} />
+        <Route path="verification-identite" element={<LegalPage page="verification-identite" />} />
         <Route path="verifier-email" element={<EmailConfirmPage />} />
 
       </Route>
@@ -217,6 +223,7 @@ export default function App() {
         <AuthModalProvider>
           <FeedbackProvider>
             <SplashScreen />
+            <MessagesFormulaire />
             <AppRoutes />
             <AuthModal />
           </FeedbackProvider>

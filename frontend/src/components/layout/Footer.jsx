@@ -110,6 +110,18 @@ export default function Footer() {
             </p>
             <LanguageSwitch tone="dark" />
           </div>
+          <nav className="flex flex-wrap justify-center gap-x-4 gap-y-1" aria-label={t('Informations légales')}>
+            {[
+              ['/mentions-legales', t('Mentions légales')],
+              ['/cgu', t('CGU')],
+              ['/confidentialite', t('Confidentialité')],
+              ['/verification-identite', t('Vérification (KYC)')],
+            ].map(([to, label]) => (
+              <Link key={to} to={to} className="font-mono text-2xs tracking-label uppercase text-clay-500 hover:text-gold transition-colors">
+                {label}
+              </Link>
+            ))}
+          </nav>
           <Link to="/developpeur" className="font-mono text-2xs tracking-label uppercase text-clay-500 hover:text-gold transition-colors">
             {t('Site conçu par Aboubacar Goita · Votre site ?')}
           </Link>

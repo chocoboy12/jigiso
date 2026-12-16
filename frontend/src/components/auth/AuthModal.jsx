@@ -267,6 +267,14 @@ export default function AuthModal() {
               )}
             </div>
 
+            {isRegister && (
+              <p className="neu-legal">
+                {t('En créant un compte, vous acceptez les')}{' '}
+                <a href="/cgu" target="_blank" rel="noreferrer">{t('CGU')}</a>{' '}{t('et la')}{' '}
+                <a href="/confidentialite" target="_blank" rel="noreferrer">{t('politique de confidentialité')}</a>.
+              </p>
+            )}
+
             <p className="neu-switch">
               {t(isRegister ? 'Déjà inscrit ?' : 'Pas encore de compte ?')}{' '}
               <button type="button" onClick={() => setTab(isRegister ? 'login' : 'register')}>

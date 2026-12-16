@@ -36,11 +36,17 @@ export const AuthProvider = ({ children }) => {
     setUser(userData);
   };
 
-  const logout = async () => {
-    try { await authAPI.logout(); } catch {}
+  /* Oublie la session dans ce navigateur, sans appeler le serveur
+     (utile quand le compte vient d'être supprimé : l'appel échouerait). */
+  const oublierSession = () => {
     localStorage.removeItem('malirent_token');
     localStorage.removeItem('malirent_user');
     setUser(null);
+  };
+
+  const logout = async () => {
+    try { await authAPI.logout(); } catch {}
+    oublierSession();
   };
 
   const updateUser = (updatedUser) => {
@@ -54,6 +60,7 @@ export const AuthProvider = ({ children }) => {
       loading,
       login,
       logout,
+      oublierSession,
       updateUser,
       isAuthenticated: !!user,
       isOwner: user?.role === 'owner',

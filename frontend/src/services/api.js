@@ -72,6 +72,7 @@ export const propertyAPI = {
   delete:         (id)     => API.delete(`/properties/${id}`),
   getMyProperties: ()      => API.get('/properties/my-properties'),
   getStats:       ()       => API.get('/properties/stats'),
+  getRaccourcis:  ()       => API.get('/properties/raccourcis'),
   getSimilar:     (id, limit = 4) => API.get(`/properties/${id}/similar`, { params: { limit } }),
   getAlentours:   (id) => API.get(`/properties/${id}/alentours`),
   getPriceInsight: (id)    => API.get(`/properties/${id}/price-insight`),
@@ -124,6 +125,7 @@ export const userAPI = {
   getProfile:     ()       => API.get('/users/profile'),
   updateProfile:  (data)   => API.put('/users/profile', data, { headers: { 'Content-Type': 'multipart/form-data' } }),
   changePassword: (data)   => API.put('/users/change-password', data),
+  deleteMe:       (password) => API.delete('/users/me', { data: { password } }),
 };
 
 // ─── Favorites ──────────────────────────────────────────

@@ -297,7 +297,9 @@ exports.getProperties = async (req, res) => {
         // .lean() supprime les virtuels : on réapplique la même règle,
         // toujours côté serveur — le client ne fait que l'afficher.
         if (p.owner) {
-          p.owner.isVerified = p.owner.emailVerified === true
+          // Même règle que User.isOwnerVerified : l'identité validée à la
+          // main suffit (l'e-mail est facultatif depuis l'inscription au numéro).
+          p.owner.isVerified = p.owner.role === 'owner'
             && p.owner.ownerVerification?.status === 'approved';
           delete p.owner.emailVerified;
           delete p.owner.ownerVerification;
@@ -313,6 +315,71 @@ exports.getProperties = async (req, res) => {
     if (req.query.auto !== '1') SearchLog.record({ city, type, maxPrice, bedrooms, furnished }, total);
 
     res.json({ success: true, count: properties.length, total, totalPages: Math.ceil(total / parseInt(limit)), currentPage: parseInt(page), properties });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Erreur serveur.' });
+  }
+};
+
+/**
+ * GET /api/properties/raccourcis — raccourcis de recherche pour l'accueil.
+ *
+ * Tous calculés sur les annonces réellement visibles dans la recherche
+ * (mêmes règles que getProperties : publiées, actives, non réservées), avec
+ * leur nombre de résultats. Un raccourci qui mènerait à une page vide n'est
+ * jamais proposé. Exemple : { type: 'maison', maxPrice: 200000, n: 3 }.
+ */
+const PALIERS = [50000, 100000, 150000, 200000, 300000, 500000, 1000000];
+exports.getRaccourcis = async (req, res) => {
+  try {
+    const annonces = await Property.find({
+      status: 'approved', isActive: true,
+      $nor: [{ 'reservation.until': { $gt: new Date() } }],
+    }).select('type city neighborhood price furnished bedrooms').lean();
+
+    const compter = (f) => annonces.filter(f).length;
+    const parCle = (cle) => {
+      const m = new Map();
+      for (const a of annonces) if (a[cle]) m.set(a[cle], (m.get(a[cle]) || 0) + 1);
+      return [...m.entries()].sort((x, y) => y[1] - x[1]);
+    };
+    /* Paliers de prix utiles : on ne garde un palier que s'il ajoute des
+       résultats par rapport au précédent (sinon deux raccourcis identiques). */
+    const paliers = (liste) => {
+      const out = []; let avant = 0;
+      for (const max of PALIERS) {
+        const n = liste.filter(a => a.price <= max).length;
+        if (n > avant) { out.push({ maxPrice: max, n }); avant = n; }
+      }
+      return out;
+    };
+
+    const types = parCle('type').map(([t]) => t);
+    const prixParType = types.flatMap(type =>
+      paliers(annonces.filter(a => a.type === type)).map(p => ({ type, ...p })));
+    // Tous types confondus : seulement quand cela dit autre chose qu'un type seul
+    const prixTous = types.length > 1 ? paliers(annonces) : [];
+    const villes = parCle('city');
+    const typeVille = types.flatMap(type => villes
+      .map(([city]) => ({ type, city, n: compter(a => a.type === type && a.city === city) }))
+      .filter(r => r.n > 0));
+    const quartiers = parCle('neighborhood').slice(0, 8).map(([neighborhood, n]) => ({ neighborhood, n }));
+    const meubles = villes
+      .map(([city]) => ({ furnished: true, city, n: compter(a => a.furnished && a.city === city) }))
+      .filter(r => r.n > 0);
+    const chambres = []; let avantCh = 0;
+    for (const b of [4, 3, 2]) {
+      const n = compter(a => (a.bedrooms || 0) >= b);
+      if (n > avantCh) { chambres.push({ bedrooms: b, n }); avantCh = n; }
+    }
+
+    /* On alterne les familles pour que le bandeau soit varié */
+    const familles = [prixParType, typeVille, quartiers, meubles, chambres, prixTous];
+    const raccourcis = [];
+    for (let i = 0; raccourcis.length < 24 && familles.some(f => f[i]); i++) {
+      for (const f of familles) if (f[i] && raccourcis.length < 24) raccourcis.push(f[i]);
+    }
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({ success: true, raccourcis });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Erreur serveur.' });
   }

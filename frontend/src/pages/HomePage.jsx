@@ -13,6 +13,7 @@ import { useRetourOnglet } from '../hooks/useRetourOnglet';
 import { useSeo } from '../hooks/useSeo';
 import CoverflowCarousel from '../components/common/CoverflowCarousel';
 import { ForYou } from '../components/property/Recommendations';
+import RaccourcisDefilants from '../components/common/RaccourcisDefilants';
 
 /* Bornes du curseur de budget du hero */
 const BUDGET_MAX = 800000;
@@ -451,19 +452,8 @@ export default function HomePage() {
             </button>
           </form>
 
-          {/* Raccourcis */}
-          {quickFilters.length > 0 && (
-            <div className="flex flex-wrap justify-center gap-2.5 mt-5">
-              {quickFilters.map(f => (
-                <Link key={f.label} to={f.to}
-                  className="font-mono text-[11.5px] tracking-[.1em] uppercase text-clay-100
-                             border border-cream/20 rounded-pill px-3.5 py-[7px]
-                             hover:bg-gold hover:text-ink hover:border-gold transition-colors">
-                  {f.label}
-                </Link>
-              ))}
-            </div>
-          )}
+          {/* Raccourcis qui défilent, calculés sur les vraies annonces */}
+          <RaccourcisDefilants secours={quickFilters} />
 
           {/* Navigation du diaporama. Les crédits photo exigés par la licence
               Creative Commons sont regroupés dans le pied de page. */}

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { creditsCarte, prefixeCarte } from './credits';
 import { formatNumber, getMainImage } from '../../utils/helpers';
 
 const echapper = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,8 +22,9 @@ export default function ResultsMap({ properties, origine, onOpen }) {
   useEffect(() => {
     if (!host.current || map.current) return;
     map.current = L.map(host.current, { scrollWheelZoom: true }).setView([12.6392, -8.0029], 12);
+    map.current.attributionControl.setPrefix(prefixeCarte());
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, attribution: '&copy; OpenStreetMap',
+      maxZoom: 19, attribution: creditsCarte(),
     }).addTo(map.current);
     couche.current = L.layerGroup().addTo(map.current);
     return () => { map.current?.remove(); map.current = null; };

@@ -8,6 +8,7 @@ const risk = require('../services/risk');
 const alertMatcher = require('../services/alertMatcher');
 const enFond = require('../utils/enFond');
 const recommender = require('../services/recommender');
+const { supprimerCompte } = require('../services/suppressionCompte');
 const MlModel = require('../models/MlModel');
 
 // ─── GET /api/admin/stats ─────────────────────────────────
@@ -94,37 +95,26 @@ exports.toggleBlockUser = async (req, res) => {
 // ─── DELETE /api/admin/users/:id ──────────────────────────
 exports.deleteUser = async (req, res) => {
   try {
-    const user = await User.findById(req.params.id).select('+ownerVerification.documents');
+    const user = await User.findById(req.params.id).select('role');
     if (!user) return res.status(404).json({ success: false, message: 'Utilisateur introuvable.' });
     if (user.role === 'admin') return res.status(400).json({ success: false, message: 'Impossible de supprimer un admin.' });
 
-    /* Pièces d'identité : documents privés, sans raison d'être conservés
-       une fois le compte supprimé. Effacées du stockage (disque, base ou
-       Cloud Storage selon l'hébergement). */
-    for (const doc of user.ownerVerification?.documents || []) {
-      if (doc.storageKey) await privateStorage.remove(doc.storageKey).catch(e => console.error('[KYC] suppression', e.message));
-    }
-
-    /* Les annonces d'un propriétaire supprimé restaient en ligne sans
-       personne derrière : un locataire ne pouvait plus rien en faire (la
-       demande de location plantait). On les retire avec le compte. */
-    const annonces = await Property.find({ owner: user._id }).select('images');
-    for (const a of annonces) {
-      for (const img of a.images) {
-        if (img.publicId) await deleteImage(img.publicId).catch(() => {});
-      }
-    }
-    await Favorite.deleteMany({ property: { $in: annonces.map(a => a._id) } });
-    await Property.deleteMany({ owner: user._id });
-
-    await user.deleteOne();
+    /* Nettoyage complet (pièces d'identité, annonces et leurs photos,
+       messages, demandes…) : voir services/suppressionCompte.js, partagé
+       avec le bouton « Supprimer mon compte ». */
+    const { annonces } = await supprimerCompte(user._id);
+    await SecurityLog.record({
+      event: 'account_deleted_by_admin', severity: 'warning',
+      user: req.user._id, targetUser: user._id, ip: req.ip, meta: { annonces },
+    });
     res.json({
       success: true,
-      message: annonces.length
-        ? `Utilisateur supprimé, avec ${annonces.length} annonce${annonces.length > 1 ? 's' : ''}.`
+      message: annonces
+        ? `Utilisateur supprimé, avec ${annonces} annonce${annonces > 1 ? 's' : ''}.`
         : 'Utilisateur supprimé.',
     });
   } catch (error) {
+    console.error('[suppression compte admin]', error.message);
     res.status(500).json({ success: false, message: 'Erreur serveur.' });
   }
 };

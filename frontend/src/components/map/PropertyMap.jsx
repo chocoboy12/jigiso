@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { creditsCarte, prefixeCarte } from './credits';
 import Icon from '../common/Icon';
 import { useT } from '../../context/LanguageContext';
 
@@ -30,8 +31,9 @@ export default function PropertyMap({ location, title, approx = false, className
 
     const pos = [location.lat, location.lng];
     map.current = L.map(host.current, { scrollWheelZoom: false }).setView(pos, approx ? 15 : 16);
+    map.current.attributionControl.setPrefix(prefixeCarte());
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, attribution: '&copy; OpenStreetMap',
+      maxZoom: 19, attribution: creditsCarte(),
     }).addTo(map.current);
     // Position approchée : un secteur de 400 m, jamais une épingle qui ferait croire à l'adresse
     if (approx) {

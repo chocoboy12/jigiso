@@ -114,3 +114,41 @@ exports.changePassword = async (req, res) => {
     res.status(500).json({ success: false, message: 'Erreur serveur.' });
   }
 };
+
+/**
+ * DELETE /api/users/me — « Supprimer mon compte ».
+ *
+ * Le mot de passe est redemandé : un téléphone laissé déverrouillé ne doit
+ * pas suffire à effacer un compte. Tout est supprimé définitivement (voir
+ * services/suppressionCompte.js). Un administrateur ne peut pas supprimer
+ * son propre compte ici : il faut garder au moins une personne aux commandes.
+ */
+exports.deleteMe = async (req, res) => {
+  try {
+    const { password } = req.body || {};
+    if (!password) {
+      return res.status(400).json({ success: false, message: 'Entrez votre mot de passe pour confirmer.' });
+    }
+    const user = await User.findById(req.user._id).select('+password role');
+    if (!user) return res.status(404).json({ success: false, message: 'Compte introuvable.' });
+    if (user.role === 'admin') {
+      return res.status(400).json({ success: false, message: "Un compte administrateur ne peut pas être supprimé d'ici." });
+    }
+    if (!(await user.comparePassword(password))) {
+      await SecurityLog.record({ event: 'account_delete_wrong_password', severity: 'warning', user: user._id, ip: req.ip });
+      // 400 et non 401 : le site déconnecte sur tout 401, une faute de frappe ne doit pas
+      return res.status(400).json({ success: false, message: 'Mot de passe incorrect.' });
+    }
+
+    const { supprimerCompte } = require('../services/suppressionCompte');
+    const { annonces } = await supprimerCompte(user._id);
+    await SecurityLog.record({
+      event: 'account_self_deleted', severity: 'info',
+      user: user._id, ip: req.ip, userAgent: req.get('user-agent'), meta: { annonces },
+    });
+    res.json({ success: true, message: 'Votre compte a été supprimé.' });
+  } catch (error) {
+    console.error('[suppression compte]', error.message);
+    res.status(500).json({ success: false, message: 'Suppression impossible pour le moment. Réessayez.' });
+  }
+};

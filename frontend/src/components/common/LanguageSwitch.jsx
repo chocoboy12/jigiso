@@ -30,7 +30,9 @@ export default function LanguageSwitch({ className = '', tone = 'light' }) {
       {['fr', 'en'].map(code => (
         <button key={code} type="button" onClick={() => setLang(code)}
           aria-pressed={lang === code}
-          aria-label={code === 'fr' ? 'Passer en français' : 'Switch to English'}
+          aria-label={lang === 'en'
+            ? (code === 'fr' ? 'Switch to French' : 'English (current)')
+            : (code === 'fr' ? 'Français (langue actuelle)' : 'Passer en anglais')}
           className={`px-2.5 py-1 rounded-pill text-[12px] font-semibold uppercase tracking-wide
                       transition-colors ${lang === code ? actif : repos}`}>
           {code}

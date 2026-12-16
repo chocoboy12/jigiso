@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { creditsCarte, prefixeCarte } from './credits';
 import { geocodeAPI } from '../../services/api';
 import Icon from '../common/Icon';
 
@@ -68,10 +69,11 @@ export default function LocationPicker({ value, onChange, city, neighborhood = '
     const start = value?.lat ? [value.lat, value.lng] : (CITY_CENTER[city] || MALI_CENTER);
     map.current = L.map(host.current, { scrollWheelZoom: false })
       .setView(start, value?.lat ? 16 : city ? 12 : 5);
+    map.current.attributionControl.setPrefix(prefixeCarte());
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
+      attribution: creditsCarte(),
     }).addTo(map.current);
 
     map.current.on('click', (e) => setManuallyRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));

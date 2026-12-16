@@ -1,0 +1,67 @@
+/* Bandeau de raccourcis qui défile (accueil, sur fond sombre) */
+.rcc {
+  position: relative;
+  overflow: hidden;
+  margin-top: 20px;
+  /* Bords fondus : les puces apparaissent et disparaissent en douceur */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.rcc-piste {
+  display: flex;
+  gap: 10px;
+  width: max-content;
+  padding: 4px 0;
+  animation: rcc-defile var(--rcc-duree, 30s) linear infinite;
+}
+/* On s'arrête pour lire ou viser : souris, clavier, doigt posé */
+.rcc:hover .rcc-piste,
+.rcc:focus-within .rcc-piste,
+.rcc:active .rcc-piste { animation-play-state: paused; }
+
+@keyframes rcc-defile {
+  from { transform: translateX(0); }
+  to   { transform: translateX(calc(-50% - 5px)); }   /* une moitié + la moitié de l'écart */
+}
+
+.rcc-puce {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-family: 'DM Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: #D8D2C2;
+  border: 1px solid rgba(247, 242, 232, .2);
+  border-radius: 999px;
+  padding: 7px 8px 7px 14px;
+  transition: background .2s, color .2s, border-color .2s;
+}
+.rcc-puce b {
+  font-weight: 600;
+  color: #17150F;
+  background: #C98A1E;
+  border-radius: 999px;
+  padding: 1px 8px;
+  letter-spacing: 0;
+}
+.rcc-puce:hover,
+.rcc-puce:focus-visible {
+  background: #C98A1E;
+  border-color: #C98A1E;
+  color: #17150F;
+  outline: none;
+}
+.rcc-puce:hover b,
+.rcc-puce:focus-visible b { background: #17150F; color: #F7F2E8; }
+.rcc-puce:focus-visible { box-shadow: 0 0 0 2px #F7F2E8; }
+
+/* Moins d'animations demandé : pas de défilement, on fait glisser à la main
+   et la seconde moitié (copie) disparaît. */
+@media (prefers-reduced-motion: reduce) {
+  .rcc { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+  .rcc-piste { animation: none; margin: 0 auto; }
+  .rcc-puce[aria-hidden="true"] { display: none; }
+}

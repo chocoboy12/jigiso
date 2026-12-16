@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getProfile, updateProfile, changePassword } = require('../controllers/user.controller');
+const { getProfile, updateProfile, changePassword, deleteMe } = require('../controllers/user.controller');
 const { protect } = require('../middleware/auth');
 const { rejectProtectedFields, PROTECTED_FIELDS } = require('../middleware/guard');
 const { writeLimiter } = require('../middleware/rateLimit');
@@ -26,5 +26,6 @@ router.put('/profile',
 );
 
 router.put('/change-password', protect, writeLimiter, changePassword);
+router.delete('/me', protect, writeLimiter, deleteMe);
 
 module.exports = router;

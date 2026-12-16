@@ -5,6 +5,7 @@ import { userAPI } from '../services/api';
 import { ROLE_LABELS } from '../utils/helpers';
 import toast from 'react-hot-toast';
 import PasswordRules from '../components/auth/PasswordRules';
+import SupprimerCompte from '../components/auth/SupprimerCompte';
 import { problemeMotDePasse } from '../utils/password';
 
 export default function ProfilePage() {
@@ -172,6 +173,8 @@ export default function ProfilePage() {
           </button>
         </form>
       </div>
+
+      <SupprimerCompte />
     </div>
   );
 }
