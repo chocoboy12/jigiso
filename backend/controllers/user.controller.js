@@ -18,14 +18,35 @@ exports.updateProfile = async (req, res) => {
   try {
     // Liste blanche stricte : le rôle, les statuts de vérification et le
     // score de fraude ne sont pas modifiables ici (ni nulle part par l'utilisateur).
-    const { name, phone, whatsapp } = req.body;
+    const { name, phone, whatsapp, email } = req.body;
     const updateData = {};
     if (name) updateData.name = String(name).trim().slice(0, 100);
+
+    /* E-mail facultatif : un compte créé avec le seul numéro peut en
+       ajouter un plus tard. Le changer annule sa confirmation. */
+    if (email !== undefined && String(email).trim()) {
+      const nouvel = String(email).toLowerCase().trim();
+      if (!/^\S+@\S+\.\S+$/.test(nouvel)) {
+        return res.status(400).json({ success: false, message: 'Adresse e-mail invalide.' });
+      }
+      if (nouvel !== req.user.email) {
+        if (await User.exists({ email: nouvel, _id: { $ne: req.user._id } })) {
+          return res.status(400).json({ success: false, message: 'Email déjà utilisé.' });
+        }
+        updateData.email = nouvel;
+        updateData.emailVerified = false;
+        await SecurityLog.record({ event: 'email_changed', severity: 'warning', user: req.user._id, ip: req.ip });
+      }
+    }
 
     // Changer de numéro annule la vérification téléphone : il faut la refaire.
     if (phone) {
       const normalized = normalizePhone(phone);
       if (normalized !== req.user.phone) {
+        // Le numéro sert à se connecter : il ne peut pas être celui d'un autre compte
+        if (await User.exists({ phone: normalized, _id: { $ne: req.user._id } })) {
+          return res.status(400).json({ success: false, message: 'Ce numéro est déjà utilisé par un autre compte.' });
+        }
         updateData.phone = normalized;
         updateData.phoneVerified = false;
         await SecurityLog.record({

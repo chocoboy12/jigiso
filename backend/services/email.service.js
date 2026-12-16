@@ -163,6 +163,8 @@ const baseTemplate = (content, title = 'JIGISO') => `
  * l'erreur pour que l'appelant puisse le dire franchement.
  */
 const sendEmail = async ({ to, subject, html, text, critical = false }) => {
+  // Compte inscrit sans email (numéro seul) : rien à envoyer
+  if (!to) return { skipped: true };
   try {
     if (!isConfigured()) {
       console.warn(

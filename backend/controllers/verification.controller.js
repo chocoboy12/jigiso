@@ -70,6 +70,12 @@ exports.sendEmailVerification = async (req, res) => {
     if (user.emailVerified) {
       return res.json({ success: true, message: 'Adresse déjà confirmée.' });
     }
+    if (!user.email) {
+      return res.status(400).json({
+        success: false, code: 'NO_EMAIL',
+        message: 'Ajoutez d\'abord une adresse e-mail dans votre profil.',
+      });
+    }
 
     const { raw, hash } = generateToken();
     user.emailVerificationToken = hash;

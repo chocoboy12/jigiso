@@ -283,8 +283,12 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submit() async {
     setState(() => error = null);
-    if (register && (name.text.isEmpty || phone.text.isEmpty)) return setState(() => error = tr(context, 'au.needName'));
-    if (email.text.isEmpty || pass.text.isEmpty) return setState(() => error = tr(context, 'au.needEmail'));
+    /* Comme Orange Money ou WhatsApp : le numéro suffit, l'email est facultatif.
+       À la connexion, on accepte le numéro ou l'email. */
+    final numero = phone.text.replaceAll(RegExp(r'\D'), '');
+    if (register && (name.text.trim().isEmpty || numero.length != 8)) return setState(() => error = tr(context, 'au.needName'));
+    if (!register && email.text.trim().isEmpty) return setState(() => error = tr(context, 'au.needEmail'));
+    if (pass.text.isEmpty) return setState(() => error = tr(context, 'au.needEmail'));
     if (register && !reglesMotDePasse.every((r) => r.ok(pass.text))) return setState(() => error = tr(context, 'au.pass6'));
     HapticFeedback.mediumImpact();
     setState(() => loading = true);
@@ -292,8 +296,8 @@ class _AuthScreenState extends State<AuthScreen> {
     final nav = Navigator.of(context);
     try {
       final user = register
-          ? await Api.register(name: name.text, phone: '+223 ${phone.text}', email: email.text, password: pass.text, role: role)
-          : await Api.login(email.text, pass.text);
+          ? await Api.register(name: name.text.trim(), phone: '+223$numero', email: email.text.trim(), password: pass.text, role: role)
+          : await Api.login(email.text.trim(), pass.text);
       s.signIn(user);
     } catch (e) {
       /* Le serveur dit précisément ce qui bloque : mot de passe trop faible,
@@ -360,8 +364,10 @@ class _AuthScreenState extends State<AuthScreen> {
                     ])
                   : const SizedBox(width: double.infinity),
             ),
-            KitField(label: register ? 'Email' : null, hint: 'Email', icon: Icons.mail_outline_rounded, controller: email, keyboard: TextInputType.emailAddress),
-            const SizedBox(height: 12),
+            if (!register) ...[
+              KitField(hint: tr(context, 'au.idPh'), icon: Icons.person_outline_rounded, controller: email, keyboard: TextInputType.emailAddress),
+              const SizedBox(height: 12),
+            ],
             KitField(
               label: register ? tr(context, 'au.pass') : null, hint: tr(context, 'au.pass'), icon: Icons.lock_outline_rounded, controller: pass, obscure: !showPw,
               suffix: IconButton(icon: Icon(showPw ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: J.clay500), onPressed: () => setState(() => showPw = !showPw)),
@@ -373,6 +379,10 @@ class _AuthScreenState extends State<AuthScreen> {
                 builder: (context, v, _) => ReglesMotDePasse(password: v.text),
               ),
             ),
+            if (register) ...[
+              const SizedBox(height: 12),
+              KitField(label: tr(context, 'au.emailOpt'), hint: 'vous@email.com', icon: Icons.mail_outline_rounded, controller: email, keyboard: TextInputType.emailAddress),
+            ],
             if (!register) Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () {}, child: Text(tr(context, 'au.forgot'), style: J.ui(13, c: J.gold, w: FontWeight.w600)))),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),

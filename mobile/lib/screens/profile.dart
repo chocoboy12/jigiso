@@ -408,7 +408,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Text(u.role == 'owner' ? s.t('me.owner') : s.t('me.tenant'),
                   style: J.ui(13, c: u.role == 'owner' ? J.leaf : J.goldDeep, w: FontWeight.w600)),
               const SizedBox(height: 6),
-              Text(u.email, style: J.ui(12, c: J.clay500), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(u.email.isEmpty ? u.phone : u.email, style: J.ui(12, c: J.clay500), maxLines: 1, overflow: TextOverflow.ellipsis),
               /* N'affiche un badge que pour ce qui est réellement vérifié.
                  Une pastille « non vérifié » partout transformerait l'écran en
                  liste de reproches sans rien apprendre. */

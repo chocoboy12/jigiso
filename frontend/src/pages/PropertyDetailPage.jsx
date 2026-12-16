@@ -147,9 +147,11 @@ function ContactOwnerModal({ property, onClose }) {
                 <p className="text-gray-500 text-sm mb-1">
                   <strong>{property.owner?.name}</strong> recevra votre message par email.
                 </p>
-                <p className="text-gray-400 text-sm mb-5">
-                  Vous recevrez aussi une confirmation à <strong>{user?.email}</strong>.
-                </p>
+                {user?.email && (
+                  <p className="text-gray-400 text-sm mb-5">
+                    Vous recevrez aussi une confirmation à <strong>{user.email}</strong>.
+                  </p>
+                )}
                 <div className="flex gap-3 justify-center">
                   <button onClick={onClose} className="btn-secondary text-sm py-2 px-4">{t('Fermer')}</button>
                   <Link to="/messages" className="btn-primary text-sm py-2 px-4 flex items-center gap-1.5">
@@ -185,7 +187,7 @@ function ContactOwnerModal({ property, onClose }) {
                   <Mail size={14} className="text-blue-500 flex-shrink-0 mt-0.5" />
                   <p className="text-xs text-blue-700">
                     Le propriétaire recevra votre message par email et sur MaliRent.
-                    Vous recevrez une copie à <strong>{user?.email}</strong>.
+                    {user?.email && <>Vous recevrez une copie à <strong>{user.email}</strong>.</>}
                   </p>
                 </div>
 

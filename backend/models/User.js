@@ -17,8 +17,11 @@ const userSchema = new mongoose.Schema({
   },
   email: {
     type: String,
-    required: [true, "L'email est requis"],
+    // Facultatif : au Mali, on s'inscrit d'abord avec son numéro (comme
+    // Orange Money ou WhatsApp). Unique seulement quand il est renseigné.
     unique: true,
+    sparse: true,
+    set: (v) => (v ? v : undefined),   // une chaîne vide ne doit jamais être stockée
     lowercase: true,
     trim: true,
     match: [/^\S+@\S+\.\S+$/, 'Email invalide'],

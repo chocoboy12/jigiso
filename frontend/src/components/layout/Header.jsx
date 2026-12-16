@@ -78,7 +78,7 @@ export default function Header() {
                     <div className="absolute right-0 top-full mt-2 w-60 bg-cream-card rounded-card border border-cream-line shadow-panel py-2 z-20">
                       <div className="px-4 py-3 border-b border-cream-line">
                         <p className="font-display font-bold text-ink text-sm">{user?.name}</p>
-                        <p className="font-mono text-2xs text-clay-400 mt-1 truncate">{user?.email}</p>
+                        <p className="font-mono text-2xs text-clay-400 mt-1 truncate">{user?.email || user?.phone}</p>
                       </div>
 
                       {isAdmin && (

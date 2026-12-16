@@ -115,6 +115,20 @@
   box-shadow: 6px 6px 12px var(--shadow), -6px -6px 12px var(--light); transition: box-shadow .2s, color .2s;
 }
 .neu-roles button.on { color: var(--text); box-shadow: inset 5px 5px 10px var(--shadow), inset -5px -5px 10px var(--light); }
+/* Numéro malien : +223 déjà écrit, on tape les 8 chiffres */
+.neu-tel { position: relative; }
+.neu-tel-pays {
+  position: absolute; left: 18px; top: 50%; transform: translateY(-50%);
+  font-weight: 600; color: var(--text); font-size: 15px; pointer-events: none;
+  padding-right: 10px; border-right: 1px solid var(--shadow);
+}
+.neu-tel .neu-field { padding-left: 104px; letter-spacing: .04em; }
+.neu-ajout {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+  font-size: 13px; font-weight: 600; color: var(--accent); padding: 2px 6px;
+  background: none; border: 0; cursor: pointer;
+}
+.neu-ajout:hover { text-decoration: underline; }
 .neu-rules { margin-top: -6px; padding-left: 6px; }
 .neu-hint { font-size: 12px; color: var(--muted); margin-top: -8px; padding-left: 6px; }
 

@@ -216,15 +216,22 @@ export default function VerificationPage() {
       <div className="space-y-4 mt-6">
 
         {/* ── 1. E-mail ── */}
-        <Step n="1" title="Confirmer votre adresse e-mail" state={status?.emailVerified ? 'done' : 'todo'}
-          desc={`Nous envoyons un lien à ${user?.email}. Il est valable 24 heures.`}>
-          <button onClick={sendEmail} disabled={busy === 'email'} className="btn-primary">
-            {busy === 'email' ? 'Envoi…' : 'Envoyer le lien de confirmation'}
-          </button>
-          <p className="text-clay-400 text-[13px] mt-3">
-            Pensez à regarder dans les indésirables. Une fois le lien ouvert, revenez ici.
-          </p>
-        </Step>
+        {user?.email ? (
+          <Step n="1" title="Confirmer votre adresse e-mail" state={status?.emailVerified ? 'done' : 'todo'}
+            desc={`Nous envoyons un lien à ${user.email}. Il est valable 24 heures.`}>
+            <button onClick={sendEmail} disabled={busy === 'email'} className="btn-primary">
+              {busy === 'email' ? 'Envoi…' : 'Envoyer le lien de confirmation'}
+            </button>
+            <p className="text-clay-400 text-[13px] mt-3">
+              Pensez à regarder dans les indésirables. Une fois le lien ouvert, revenez ici.
+            </p>
+          </Step>
+        ) : (
+          <Step n="1" title="Adresse e-mail (facultatif)" state="todo"
+            desc="Vous vous êtes inscrit avec votre numéro. Un e-mail permet de recevoir les confirmations, mais il n'est pas obligatoire.">
+            <Link to="/profil" className="btn-secondary">Ajouter un e-mail dans mon profil</Link>
+          </Step>
+        )}
 
         {/* ── 2. Identité ── */}
         <Step n="2" title="Vérifier votre identité" state={identityState}

@@ -224,11 +224,11 @@ export default function MessagesPage() {
                     title="Appeler">
                     <Phone size={16} />
                   </a>
-                  <a href={`mailto:${activeConv.user?.email}`}
+                  {activeConv.user?.email && <a href={`mailto:${activeConv.user.email}`}
                     className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
                     title="Email">
                     <Mail size={16} />
-                  </a>
+                  </a>}
                 </div>
               </div>
 

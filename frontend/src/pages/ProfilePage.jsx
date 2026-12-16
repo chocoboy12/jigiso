@@ -14,7 +14,7 @@ export default function ProfilePage() {
   const [profileImage, setProfileImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(user?.profileImage?.url || '');
 
-  const [form, setForm] = useState({ name: user?.name || '', phone: user?.phone || '', whatsapp: user?.whatsapp || '' });
+  const [form, setForm] = useState({ name: user?.name || '', phone: user?.phone || '', whatsapp: user?.whatsapp || '', email: user?.email || '' });
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
 
   const handleImageChange = (e) => {
@@ -33,6 +33,7 @@ export default function ProfilePage() {
       formData.append('name', form.name);
       formData.append('phone', form.phone);
       formData.append('whatsapp', form.whatsapp);
+      if (form.email.trim() && form.email.trim() !== (user?.email || '')) formData.append('email', form.email.trim());
       if (profileImage) formData.append('profileImage', profileImage);
 
       const { data } = await userAPI.updateProfile(formData);
@@ -84,7 +85,7 @@ export default function ProfilePage() {
           </div>
           <div>
             <h2 className="font-bold text-gray-800 text-lg">{user?.name}</h2>
-            <p className="text-gray-500 text-sm">{user?.email}</p>
+            <p className="text-gray-500 text-sm">{user?.email || user?.phone}</p>
             <span className="inline-block mt-1 text-xs bg-primary-100 text-primary-700 px-2.5 py-1 rounded-full font-medium">
               {ROLE_LABELS[user?.role] || user?.role}
             </span>
@@ -103,8 +104,13 @@ export default function ProfilePage() {
           </div>
           <div>
             <label className="label">Email</label>
-            <input className="input-field bg-gray-50" value={user?.email} disabled />
-            <p className="text-xs text-gray-400 mt-1">L'email ne peut pas être modifié</p>
+            <input type="email" className="input-field" placeholder="vous@email.com" value={form.email}
+              onChange={e => setForm(p => ({ ...p, email: e.target.value }))} autoComplete="email" />
+            <p className="text-xs text-gray-400 mt-1">
+              {user?.email
+                ? 'Si vous le changez, il faudra confirmer la nouvelle adresse.'
+                : 'Facultatif : pour recevoir les confirmations et les alertes par email.'}
+            </p>
           </div>
           <div>
             <label className="label">Téléphone</label>

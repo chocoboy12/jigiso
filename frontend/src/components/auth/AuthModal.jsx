@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, X } from 'lucide-react';
+import { Eye, EyeOff, X, Plus } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { dashboardPath } from '../../utils/helpers';
 import { useAuth } from '../../context/AuthContext';
@@ -22,6 +22,15 @@ import './auth-neu.css';
  */
 const EMAIL_OK = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
+/* Inscription « à la malienne », comme Orange Money, Wave ou WhatsApp :
+   le numéro de téléphone suffit, l'email est facultatif. Le +223 est déjà
+   écrit, on tape seulement les 8 chiffres, regroupés par deux. */
+const chiffres = v => String(v).replace(/\D/g, '');
+const formaterNumero = v => chiffres(v).slice(0, 8).replace(/(\d{2})(?=\d)/g, '$1 ');
+const NUMERO_OK = v => chiffres(v).length === 8;
+/* Connexion : un numéro (8 chiffres, avec ou sans +223) ou un email */
+const IDENTIFIANT_OK = v => v.includes('@') ? EMAIL_OK(v) : chiffres(v).length >= 8;
+
 /* Le bouton ne fuit que sur un appareil à souris, et jamais si l'utilisateur
    a demandé moins d'animations. */
 const peutFuir = () =>
@@ -40,7 +49,8 @@ export default function AuthModal() {
   const [showPassword, setShowPassword] = useState(false);
   const [msg, setMsg] = useState({ text: '', kind: '' });
   const [side, setSide] = useState(0);
-  const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', role: 'tenant' });
+  const [form, setForm] = useState({ name: '', phone: '', email: '', identifiant: '', password: '', role: 'tenant' });
+  const [avecEmail, setAvecEmail] = useState(false);
   const firstFieldRef = useRef(null);
   const dialogRef = useRef(null);
   const zoneRef = useRef(null);
@@ -80,17 +90,23 @@ export default function AuthModal() {
 
   /* Ce qui manque encore, dans l'ordre du formulaire */
   const manque = () => {
-    if (isRegister && !form.name.trim()) return t('Indiquez votre nom complet');
-    if (isRegister && !form.phone.trim()) return t('Indiquez votre téléphone');
-    if (!EMAIL_OK(form.email)) return t('Indiquez un email valide');
+    if (isRegister) {
+      if (!form.name.trim()) return t('Indiquez votre nom');
+      if (!NUMERO_OK(form.phone)) return t('Indiquez votre numéro (8 chiffres)');
+      if (!form.password) return t('Choisissez un mot de passe');
+      if (problemeMotDePasse(form.password)) return t(problemeMotDePasse(form.password));
+      if (avecEmail && form.email.trim() && !EMAIL_OK(form.email)) return t('Cet email ne semble pas valide');
+      return null;
+    }
+    if (!IDENTIFIANT_OK(form.identifiant)) return t('Indiquez votre numéro ou votre email');
     if (!form.password) return t('Indiquez votre mot de passe');
-    if (isRegister && problemeMotDePasse(form.password)) return t(problemeMotDePasse(form.password));
     return null;
   };
   const valide = manque() === null;
 
   const set = (k) => (e) => {
-    setForm(p => ({ ...p, [k]: e.target.value }));
+    const v = k === 'phone' ? formaterNumero(e.target.value) : e.target.value;
+    setForm(p => ({ ...p, [k]: v }));
     if (msg.kind === 'err') setMsg({ text: '', kind: '' });
   };
 
@@ -110,10 +126,11 @@ export default function AuthModal() {
     try {
       const { data } = isRegister
         ? await authAPI.register({
-            name: form.name, phone: form.phone, email: form.email,
+            name: form.name, phone: `+223${chiffres(form.phone)}`,
+            email: avecEmail ? form.email.trim() : '',
             password: form.password, role: form.role,
           })
-        : await authAPI.login({ email: form.email, password: form.password });
+        : await authAPI.login({ identifiant: form.identifiant.trim(), password: form.password });
 
       setVerified(true);
       setMsg({ text: t(isRegister ? '✓ Compte créé' : '✓ Accès vérifié'), kind: 'ok' });
@@ -179,7 +196,7 @@ export default function AuthModal() {
           <h1>{t(isRegister ? 'Bienvenue chez JIGISO' : 'Content de vous revoir')}</h1>
           <p className="neu-lead">
             {t(isRegister
-              ? 'Un seul compte pour chercher un logement, publier vos biens et suivre vos demandes.'
+              ? 'Gratuit. Votre numéro de téléphone suffit, pas besoin d\'email.'
               : 'Retrouvez vos favoris, vos messages et vos demandes de location.')}
           </p>
 
@@ -188,20 +205,26 @@ export default function AuthModal() {
               <>
                 <div className="neu-roles" role="group" aria-label={t('Je suis')}>
                   <button type="button" aria-pressed={form.role === 'tenant'} className={form.role === 'tenant' ? 'on' : ''}
-                    onClick={() => setForm(p => ({ ...p, role: 'tenant' }))}>{t('Locataire')}</button>
+                    onClick={() => setForm(p => ({ ...p, role: 'tenant' }))}>{t('Je cherche à louer')}</button>
                   <button type="button" aria-pressed={form.role === 'owner'} className={form.role === 'owner' ? 'on' : ''}
-                    onClick={() => setForm(p => ({ ...p, role: 'owner' }))}>{t('Propriétaire')}</button>
+                    onClick={() => setForm(p => ({ ...p, role: 'owner' }))}>{t('Je mets en location')}</button>
                 </div>
-                <input ref={firstFieldRef} className="neu-field" placeholder={t('Nom complet')} aria-label={t('Nom complet')}
+                <input ref={firstFieldRef} className="neu-field" placeholder={t('Votre nom')} aria-label={t('Votre nom')}
                   autoComplete="name" value={form.name} onChange={set('name')} />
-                <input type="tel" className="neu-field" placeholder="+223 70 00 00 00" aria-label={t('Téléphone')}
-                  autoComplete="tel" value={form.phone} onChange={set('phone')} />
+                <div className="neu-tel">
+                  <span className="neu-tel-pays" aria-hidden="true">🇲🇱 +223</span>
+                  <input type="tel" inputMode="numeric" className="neu-field" placeholder="70 00 00 00"
+                    aria-label={t('Numéro de téléphone (8 chiffres)')} autoComplete="tel-national"
+                    value={form.phone} onChange={set('phone')} />
+                </div>
               </>
             )}
 
-            <input type="email" className="neu-field" placeholder="vous@email.com" aria-label={t('Email')}
-              autoComplete="email" ref={isRegister ? undefined : firstFieldRef}
-              value={form.email} onChange={set('email')} />
+            {!isRegister && (
+              <input type="text" className="neu-field" placeholder={t('Numéro de téléphone ou email')}
+                aria-label={t('Numéro de téléphone ou email')} autoComplete="username" autoCapitalize="none"
+                ref={firstFieldRef} value={form.identifiant} onChange={set('identifiant')} />
+            )}
 
             <div className="neu-pass">
               <input type={showPassword ? 'text' : 'password'} className="neu-field" placeholder={t('Mot de passe')}
@@ -213,6 +236,15 @@ export default function AuthModal() {
               </button>
             </div>
             {isRegister && <PasswordRules password={form.password} className="neu-rules" />}
+
+            {isRegister && (avecEmail ? (
+              <input type="email" className="neu-field" placeholder={t('Email (facultatif)')} aria-label={t('Email (facultatif)')}
+                autoComplete="email" autoFocus value={form.email} onChange={set('email')} />
+            ) : (
+              <button type="button" className="neu-ajout" onClick={() => setAvecEmail(true)}>
+                <Plus size={14} /> {t('Ajouter un email (facultatif)')}
+              </button>
+            ))}
 
             <div className="neu-btn-zone" ref={zoneRef}>
               <button ref={btnRef} type="submit" disabled={loading}

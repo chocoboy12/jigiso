@@ -25,8 +25,12 @@ exports.register = async (req, res) => {
   try {
     const { name, email, phone, password, confirmPassword, role } = req.body;
 
-    if (!name || !email || !phone || !password) {
-      return res.status(400).json({ success: false, message: 'Tous les champs sont requis.' });
+    if (!name || !phone || !password) {
+      return res.status(400).json({ success: false, message: 'Nom, numéro de téléphone et mot de passe sont requis.' });
+    }
+    const normalizedPhone = normalizePhone(phone);
+    if (!/^\+\d{8,15}$/.test(normalizedPhone)) {
+      return res.status(400).json({ success: false, message: 'Numéro de téléphone invalide.' });
     }
     if (confirmPassword !== undefined && password !== confirmPassword) {
       return res.status(400).json({ success: false, message: 'Les mots de passe ne correspondent pas.' });
@@ -40,8 +44,12 @@ exports.register = async (req, res) => {
       });
     }
 
-    const normalizedEmail = String(email).toLowerCase().trim();
-    if (await User.findOne({ email: normalizedEmail })) {
+    // Le numéro sert d'identifiant : un seul compte par numéro
+    if (await User.exists({ phone: normalizedPhone })) {
+      return res.status(400).json({ success: false, message: 'Ce numéro a déjà un compte. Connectez-vous.' });
+    }
+    const normalizedEmail = email ? String(email).toLowerCase().trim() : undefined;
+    if (normalizedEmail && await User.exists({ email: normalizedEmail })) {
       return res.status(400).json({ success: false, message: 'Email déjà utilisé.' });
     }
 
@@ -51,7 +59,7 @@ exports.register = async (req, res) => {
       await SecurityLog.record({
         event: 'admin_role_self_assign_attempt', severity: 'critical',
         ip: clientIp(req), userAgent: req.get('user-agent'),
-        meta: { email: normalizedEmail },
+        meta: { email: normalizedEmail, phone: normalizedPhone },
       });
     }
 
@@ -66,7 +74,7 @@ exports.register = async (req, res) => {
     const user = await User.create({
       name: String(name).trim(),
       email: normalizedEmail,
-      phone: normalizePhone(phone),
+      phone: normalizedPhone,
       password,
       role: userRole,
       signupIp: ip,
@@ -81,8 +89,8 @@ exports.register = async (req, res) => {
       });
     }
 
-    // Envoi immédiat du lien de confirmation : le compte n'est utile qu'après
-    try {
+    // Lien de confirmation, seulement si un email a été donné
+    if (user.email) try {
       const { raw, hash } = generateToken();
       user.emailVerificationToken = hash;
       user.emailVerificationExpires = new Date(Date.now() + 24 * 3600 * 1000);
@@ -93,7 +101,7 @@ exports.register = async (req, res) => {
       console.error('[inscription] e-mail de confirmation non envoyé:', err.message);
     }
 
-    emailService.sendNewUserToAdmin({ userName: user.name, userEmail: user.email, userRole })
+    emailService.sendNewUserToAdmin({ userName: user.name, userEmail: user.email || user.phone, userRole })
       .catch(() => {});
 
     await SecurityLog.record({
@@ -103,7 +111,7 @@ exports.register = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Compte créé. Confirmez votre e-mail pour continuer.',
+      message: user.email ? 'Compte créé. Confirmez votre e-mail quand vous voulez.' : 'Compte créé.',
       token: signToken(user),
       user,
     });
@@ -123,24 +131,41 @@ exports.register = async (req, res) => {
 exports.login = async (req, res) => {
   const ip = clientIp(req);
   try {
-    const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ success: false, message: 'Email et mot de passe requis.' });
+    // « identifiant » : numéro de téléphone ou email. « email » reste
+    // accepté pour les anciennes versions de l'application mobile.
+    const { password } = req.body;
+    const identifiant = String(req.body.identifiant || req.body.email || '').trim();
+    if (!identifiant || !password) {
+      return res.status(400).json({ success: false, message: 'Numéro (ou email) et mot de passe requis.' });
     }
 
-    const user = await User.findOne({ email: String(email).toLowerCase().trim() })
-      .select('+password +failedLoginAttempts +lockedUntil');
+    const champs = '+password +failedLoginAttempts +lockedUntil';
+    let user = null;
+    if (identifiant.includes('@')) {
+      user = await User.findOne({ email: identifiant.toLowerCase() }).select(champs);
+    } else {
+      // Un numéro partagé par plusieurs anciens comptes ne permet pas de
+      // savoir lequel ouvrir : ces comptes-là se connectent avec leur email.
+      const comptes = await User.find({ phone: normalizePhone(identifiant) }).limit(2).select(champs);
+      if (comptes.length > 1) {
+        return res.status(400).json({
+          success: false,
+          message: 'Ce numéro sert à plusieurs comptes : connectez-vous avec votre email.',
+        });
+      }
+      user = comptes[0] || null;
+    }
 
     // Message identique dans tous les cas d'échec : ne révèle pas
-    // si l'adresse existe (énumération de comptes).
+    // si le compte existe (énumération de comptes).
     const genericFailure = () => res.status(401).json({
-      success: false, message: 'Email ou mot de passe incorrect.',
+      success: false, message: 'Numéro, email ou mot de passe incorrect.',
     });
 
     if (!user) {
       await SecurityLog.record({
         event: 'login_failed', severity: 'info', ip,
-        userAgent: req.get('user-agent'), meta: { reason: 'unknown_email' },
+        userAgent: req.get('user-agent'), meta: { reason: 'unknown_account' },
       });
       return genericFailure();
     }

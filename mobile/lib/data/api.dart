@@ -150,8 +150,9 @@ class Api {
   }
 
   /// Même contrat que authAPI du site : { token, user }
-  static Future<AppUser> login(String email, String password) =>
-      _auth('login', {'email': email, 'password': password});
+  /// [identifiant] : numéro de téléphone ou email.
+  static Future<AppUser> login(String identifiant, String password) =>
+      _auth('login', {'identifiant': identifiant, 'password': password});
 
   static Future<AppUser> register({required String name, required String phone, required String email, required String password, required String role}) =>
       _auth('register', {'name': name, 'phone': phone, 'email': email, 'password': password, 'role': role});
