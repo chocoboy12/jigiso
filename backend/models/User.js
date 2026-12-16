@@ -31,7 +31,7 @@ const userSchema = new mongoose.Schema({
   password: {
     type: String,
     required: [true, 'Le mot de passe est requis'],
-    minlength: [8, 'Le mot de passe doit avoir au moins 8 caractères'],
+    minlength: [10, 'Le mot de passe doit avoir au moins 10 caractères'],
     select: false,
   },
   role: {

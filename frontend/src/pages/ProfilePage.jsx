@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { userAPI } from '../services/api';
 import { ROLE_LABELS } from '../utils/helpers';
 import toast from 'react-hot-toast';
+import PasswordRules from '../components/auth/PasswordRules';
+import { problemeMotDePasse } from '../utils/password';
 
 export default function ProfilePage() {
   const { user, updateUser } = useAuth();
@@ -46,7 +48,8 @@ export default function ProfilePage() {
   const handlePasswordChange = async (e) => {
     e.preventDefault();
     if (pwdForm.newPassword !== pwdForm.confirmPassword) return toast.error('Les mots de passe ne correspondent pas');
-    if (pwdForm.newPassword.length < 6) return toast.error('Minimum 6 caractères');
+    const probleme = problemeMotDePasse(pwdForm.newPassword);
+    if (probleme) return toast.error(probleme);
     setPwdLoading(true);
     try {
       await userAPI.changePassword({ currentPassword: pwdForm.currentPassword, newPassword: pwdForm.newPassword });
@@ -145,7 +148,9 @@ export default function ProfilePage() {
           <div>
             <label className="label">Nouveau mot de passe</label>
             <input type="password" className="input-field" value={pwdForm.newPassword}
-              onChange={e => setPwdForm(p => ({ ...p, newPassword: e.target.value }))} required />
+              onChange={e => setPwdForm(p => ({ ...p, newPassword: e.target.value }))} required
+              autoComplete="new-password" />
+            <PasswordRules password={pwdForm.newPassword} className="mt-2" />
           </div>
           <div>
             <label className="label">Confirmer le nouveau mot de passe</label>

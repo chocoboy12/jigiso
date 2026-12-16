@@ -7,6 +7,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useAuthModal } from '../../context/AuthModalContext';
 import { useT } from '../../context/LanguageContext';
 import toast from 'react-hot-toast';
+import PasswordRules from './PasswordRules';
+import { problemeMotDePasse } from '../../utils/password';
 import './auth-neu.css';
 
 /**
@@ -82,7 +84,7 @@ export default function AuthModal() {
     if (isRegister && !form.phone.trim()) return t('Indiquez votre téléphone');
     if (!EMAIL_OK(form.email)) return t('Indiquez un email valide');
     if (!form.password) return t('Indiquez votre mot de passe');
-    if (isRegister && form.password.length < 6) return t('Le mot de passe doit faire au moins 6 caractères');
+    if (isRegister && problemeMotDePasse(form.password)) return t(problemeMotDePasse(form.password));
     return null;
   };
   const valide = manque() === null;
@@ -210,7 +212,7 @@ export default function AuthModal() {
                 {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
-            {isRegister && <p className="neu-hint">{t('6 caractères minimum')}</p>}
+            {isRegister && <PasswordRules password={form.password} className="neu-rules" />}
 
             <div className="neu-btn-zone" ref={zoneRef}>
               <button ref={btnRef} type="submit" disabled={loading}

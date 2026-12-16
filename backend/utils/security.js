@@ -74,13 +74,19 @@ function normalizePhone(phone = '') {
   return '+' + digits;
 }
 
-/** Politique de mot de passe. */
+/** Politique de mot de passe (la même règle s'affiche dans le site :
+ *  frontend/src/utils/password.js, et dans l'application mobile). */
+const PASSWORD_MIN = 10;
 function validatePassword(password = '') {
+  password = String(password);
   const errors = [];
-  if (password.length < 8) errors.push('8 caractères minimum');
-  if (!/[a-z]/.test(password)) errors.push('une minuscule');
-  if (!/[A-Z]/.test(password)) errors.push('une majuscule');
+  if ([...password].length < PASSWORD_MIN) errors.push(`${PASSWORD_MIN} caractères minimum`);
+  if (!/\p{Ll}/u.test(password)) errors.push('une minuscule');
+  if (!/\p{Lu}/u.test(password)) errors.push('une majuscule');
   if (!/[0-9]/.test(password)) errors.push('un chiffre');
+  if (!/[^\p{L}\p{N}\s]/u.test(password)) errors.push('un symbole (@ # ! $ …)');
+  // bcrypt ne lit que les 72 premiers octets : au-delà, le reste serait ignoré
+  if (Buffer.byteLength(password) > 72) errors.push('72 caractères maximum');
 
   const trivial = ['password', 'motdepasse', '12345678', 'azerty', 'qwerty', 'jigiso'];
   if (trivial.some(t => password.toLowerCase().includes(t))) {
@@ -91,5 +97,5 @@ function validatePassword(password = '') {
 
 module.exports = {
   generateToken, generateOtp, sha256, safeEqual,
-  hashBuffer, normalizePhone, validatePassword, uploadMime, sniffMime,
+  hashBuffer, normalizePhone, validatePassword, PASSWORD_MIN, uploadMime, sniffMime,
 };

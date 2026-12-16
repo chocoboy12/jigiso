@@ -285,7 +285,7 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() => error = null);
     if (register && (name.text.isEmpty || phone.text.isEmpty)) return setState(() => error = tr(context, 'au.needName'));
     if (email.text.isEmpty || pass.text.isEmpty) return setState(() => error = tr(context, 'au.needEmail'));
-    if (register && pass.text.length < 6) return setState(() => error = tr(context, 'au.pass6'));
+    if (register && !reglesMotDePasse.every((r) => r.ok(pass.text))) return setState(() => error = tr(context, 'au.pass6'));
     HapticFeedback.mediumImpact();
     setState(() => loading = true);
     final s = AppScope.of(context);
@@ -365,6 +365,13 @@ class _AuthScreenState extends State<AuthScreen> {
             KitField(
               label: register ? tr(context, 'au.pass') : null, hint: tr(context, 'au.pass'), icon: Icons.lock_outline_rounded, controller: pass, obscure: !showPw,
               suffix: IconButton(icon: Icon(showPw ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: J.clay500), onPressed: () => setState(() => showPw = !showPw)),
+            ),
+            if (register) Padding(
+              padding: const EdgeInsets.only(top: 10, left: 4),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: pass,
+                builder: (context, v, _) => ReglesMotDePasse(password: v.text),
+              ),
             ),
             if (!register) Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () {}, child: Text(tr(context, 'au.forgot'), style: J.ui(13, c: J.gold, w: FontWeight.w600)))),
             AnimatedSwitcher(
@@ -506,4 +513,57 @@ class KitButton extends StatelessWidget {
           ),
         ),
       );
+}
+
+
+/* ── Règle du mot de passe ──────────────────────────────────────
+   La même que sur le serveur (backend/utils/security.js) et sur le site :
+   10 caractères minimum, une majuscule, une minuscule, un chiffre et un
+   symbole (@ # ! \$ …). Le serveur reste le seul juge. */
+class RegleMotDePasse {
+  final String cle;
+  final bool Function(String) ok;
+  const RegleMotDePasse(this.cle, this.ok);
+}
+
+final reglesMotDePasse = <RegleMotDePasse>[
+  RegleMotDePasse('au.r.len', (p) => p.runes.length >= 10),
+  RegleMotDePasse('au.r.up', (p) => RegExp(r'\p{Lu}', unicode: true).hasMatch(p)),
+  RegleMotDePasse('au.r.low', (p) => RegExp(r'\p{Ll}', unicode: true).hasMatch(p)),
+  RegleMotDePasse('au.r.num', (p) => RegExp(r'[0-9]').hasMatch(p)),
+  RegleMotDePasse('au.r.sym', (p) => RegExp(r'[^\p{L}\p{N}\s]', unicode: true).hasMatch(p)),
+];
+
+/// Liste des règles, cochées au fur et à mesure de la saisie.
+class ReglesMotDePasse extends StatelessWidget {
+  final String password;
+  const ReglesMotDePasse({super.key, required this.password});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 14,
+      runSpacing: 6,
+      children: [
+        for (final r in reglesMotDePasse)
+          Builder(builder: (context) {
+            final ok = r.ok(password);
+            return Row(mainAxisSize: MainAxisSize.min, children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 15, height: 15,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: ok ? J.leaf : Colors.transparent,
+                  border: Border.all(color: ok ? J.leaf : J.clay500.withValues(alpha: .5), width: 1.4),
+                ),
+                child: ok ? const Icon(Icons.check_rounded, size: 11, color: Colors.white) : null,
+              ),
+              const SizedBox(width: 6),
+              Text(tr(context, r.cle), style: J.ui(12, c: ok ? J.leaf : J.clay500, w: ok ? FontWeight.w700 : FontWeight.w500)),
+            ]);
+          }),
+      ],
+    );
+  }
 }
